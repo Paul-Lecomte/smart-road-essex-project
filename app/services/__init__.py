@@ -17,6 +17,13 @@ from app.services.security_pipeline import (
     TrafficLightReadingPayload,
     ReadingPayload,
 )
+from app.services.traffic_engine import (
+    TrafficEngine,
+    get_traffic_engine,
+    TrafficStrategy,
+    ThresholdStrategy,
+    RoadData,
+)
 
 __all__ = [
     "AuthenticationService",
@@ -32,4 +39,9 @@ __all__ = [
     "SpeedSensorReadingPayload",
     "TrafficLightReadingPayload",
     "ReadingPayload",
+    "TrafficEngine",
+    "get_traffic_engine",
+    "TrafficStrategy",
+    "ThresholdStrategy",
+    "RoadData",
 ]
