@@ -1,0 +1,19 @@
+"""
+Services package for SmartRoad.
+
+Contains business logic services: authentication, authorization, device management,
+traffic engine, advisory, audit, and retention services.
+"""
+
+from app.services.authentication import AuthenticationService, get_authentication_service
+from app.services.authorization import AuthorizationService, get_authorization_service
+from app.services.device_service import DeviceService, get_device_service
+
+__all__ = [
+    "AuthenticationService",
+    "get_authentication_service",
+    "AuthorizationService",
+    "get_authorization_service",
+    "DeviceService",
+    "get_device_service",
+]
