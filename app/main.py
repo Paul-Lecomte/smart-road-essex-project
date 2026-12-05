@@ -1,104 +1,97 @@
 """
-SmartRoad - Secure Traffic Advisory Dashboard
+SmartRoad FastAPI Application.
 
-Main application entry point.
+Main entry point for the REST API.
 """
 
-import sys
-from pathlib import Path
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-# Add project root to path
-project_root = Path(__file__).parent.parent
-sys.path.insert(0, str(project_root))
-
-from app.core.config import get_settings, settings
-from app.core.security import get_security_manager
-from app.repositories.sqlite_repository import SQLiteRepository
-from app.models.user import User, UserRole, UserStatus
-from app.models.device import Device, DeviceType, DeviceStatus
-from app.models.road import Road
+from app.api.routes import router as api_router
+from app.core.config import get_settings
 
 
-def main():
-    """Main entry point for SmartRoad application."""
-    print("=" * 60)
-    print("SmartRoad - Secure Traffic Advisory Dashboard")
-    print("=" * 60)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Application lifespan handler."""
+    # Startup
+    settings = get_settings()
 
-    # Load and validate configuration
-    config = get_settings()
-    print(f"\nApplication: {config.app_name}")
-    print(f"Environment: {config.app_env}")
-    print(f"Debug mode: {config.debug}")
-    print(f"Database: {config.database_url}")
+    # Validate required secrets
+    warnings = settings.validate_secrets()
+    for warning in warnings:
+        print(f"WARNING: {warning}")
 
-    # Validate secrets
-    warnings = config.validate_secrets()
-    if warnings:
-        print("\nConfiguration warnings:")
-        for warning in warnings:
-            print(f"  - {warning}")
-
-    # Initialize security manager
-    security = get_security_manager()
-    print("\nSecurity manager initialized")
-
-    # Initialize repository
+    # Initialize repository (creates tables, seeds data)
+    from app.repositories.sqlite_repository import SQLiteRepository
     repo = SQLiteRepository()
     repo.initialize()
-    print("Repository initialized")
 
-    # Verify the three roads exist
-    roads = repo.list_roads()
-    print(f"\nLoaded {len(roads)} roads:")
-    for road in roads:
-        print(f"  - {road.road_id}: {road.name} ({road.latitude}, {road.longitude})")
+    # Initialize global service instances
+    from app.services.authentication import get_authentication_service
+    from app.services.authorization import get_authorization_service
+    from app.services.device_service import get_device_service
+    from app.services.security_pipeline import get_security_pipeline
+    from app.services.traffic_engine import get_traffic_engine
+    from app.services.advisory_service import get_advisory_service
 
-    # Test in-memory structures (dictionary, list, set pattern)
-    users_dict = repo.get_users_dict()
-    events_list = repo.get_audit_events_list()
-    revoked_set = repo.get_revoked_devices_set()
+    get_authentication_service(repo)
+    get_authorization_service(repo)
+    get_device_service(repo)
+    get_security_pipeline(repo)
+    get_traffic_engine(repo)
+    get_advisory_service(repo)
 
-    print(f"\nIn-memory structures:")
-    print(f"  - Users dictionary: {len(users_dict)} entries")
-    print(f"  - Audit events list: {len(events_list)} entries")
-    print(f"  - Revoked devices set: {len(revoked_set)} entries")
+    print("SmartRoad API started successfully")
 
-    # Demonstrate security operations
-    print("\nSecurity operations demo:")
-    nonce = security.generate_nonce()
-    print(f"  - Generated nonce: {nonce}")
-    print(f"  - Nonce check (new): {security.check_and_store_nonce(nonce)}")
-    print(f"  - Nonce check (reused): {security.check_and_store_nonce(nonce)}")
+    yield
 
-    device_secret = security.generate_device_secret()
-    print(f"  - Generated device secret: {device_secret[:16]}...")
-
-    # Test password hashing
-    password = "test_password_123"
-    hashed = security.hash_password(password)
-    print(f"  - Password hashed: {hashed[:20]}...")
-    print(f"  - Password verified: {security.verify_password(password, hashed)}")
-    print(f"  - Wrong password rejected: {not security.verify_password('wrong', hashed)}")
-
-    # Test encryption
-    test_data = b'{"speed": 35, "vehicles": 42}'
-    encrypted = security.encrypt_reading(test_data)
-    print(f"  - Data encrypted: {len(encrypted)} bytes")
-    decrypted = security.decrypt_reading(encrypted)
-    print(f"  - Data decrypted: {decrypted == test_data}")
-
-    # Test advisory signing
-    advisory_data = b'advisory_001|ROAD_A|CONGESTION_REVIEW|2026-01-01T00:00:00'
-    advisory_sig = security.sign_advisory(advisory_data)
-    print(f"  - Advisory signed: {advisory_sig[:16]}...")
-    print(f"  - Advisory verified: {security.verify_advisory_signature(advisory_data, advisory_sig)}")
-
+    # Shutdown
     repo.close()
-    print("\n" + "=" * 60)
-    print("SmartRoad initialization complete!")
-    print("=" * 60)
+    print("SmartRoad API shut down")
+
+
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application."""
+    settings = get_settings()
+
+    app = FastAPI(
+        title="SmartRoad API",
+        description="Secure Traffic Advisory Dashboard API",
+        version="1.0.0",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
+        lifespan=lifespan,
+    )
+
+    # CORS configuration
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"] if settings.debug else [],  # Restrict in production
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    # Include API router
+    app.include_router(api_router)
+
+    return app
+
+
+# Create the app instance
+app = create_app()
 
 
 if __name__ == "__main__":
-    main()
+    import uvicorn
+
+    settings = get_settings()
+    uvicorn.run(
+        "app.main:app",
+        host=settings.api_host,
+        port=settings.api_port,
+        reload=settings.debug,
+    )
