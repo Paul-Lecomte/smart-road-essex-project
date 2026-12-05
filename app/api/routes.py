@@ -734,25 +734,26 @@ async def revoke_device(
 async def login(
     request: UserLoginRequest,
     auth_service: AuthenticationService = Depends(get_auth_service),
+    repo: SmartRoadRepository = Depends(get_repository),
 ):
     """Authenticate user and return session token."""
-    session = auth_service.authenticate_user(request.username, request.password)
+    result = auth_service.authenticate_user(request.username, request.password)
 
-    if not session:
+    if not result:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password",
         )
 
-    user = auth_service.get_user(session.user_id)
+    user, session_token = result
 
     return UserLoginResponse(
-        session_token=session.session_token,
+        session_token=session_token,
         user_id=user.user_id,
         username=user.username,
         role=user.role.value,
         assigned_roads=list(user.assigned_roads),
-        expires_at=session.expires_at.isoformat() if session.expires_at else "",
+        expires_at="",  # Token doesn't include expiry in current implementation
     )
 
 

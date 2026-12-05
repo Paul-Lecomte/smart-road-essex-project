@@ -164,18 +164,11 @@ async def get_current_user(
 
     session_token = authorization[7:]  # Remove "Bearer "
 
-    session = auth_service.validate_session(session_token)
-    if not session:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired session",
-        )
-
-    user = auth_service.get_user(session.user_id)
+    user = auth_service.validate_user_session(session_token)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found",
+            detail="Invalid or expired session",
         )
 
     if user.status != UserStatus.ACTIVE:
@@ -219,11 +212,10 @@ def require_auditor_or_above(user: User = Depends(get_current_user)) -> User:
     return user
 
 
-def require_road_access(road_id: str, user: User = Depends(get_current_user)) -> User:
+def require_road_access(road_id: str, user: User = Depends(get_current_user), repo: SmartRoadRepository = Depends(get_repository)) -> User:
     """Require user to have access to specific road."""
-    from app.services.authorization import AuthorizationService
-    authz = get_authorization_service()
-    if not authz.can_access_road(user, road_id):
+    authz = get_authorization_service(repo)
+    if not authz.can_user_view_road(user, road_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Access denied for road {road_id}",
