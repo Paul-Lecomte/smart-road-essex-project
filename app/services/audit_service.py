@@ -51,7 +51,7 @@ class AuditService:
         """Log successful authentication."""
         event = AuditEvent(
             event_id=f"evt_{datetime.utcnow().timestamp()}",
-            event_type=AuditEventType.USER_LOGIN,
+            event_type=AuditEventType.LOGIN_SUCCESS,
             timestamp=datetime.utcnow(),
             actor_id=actor_id,
             actor_type=actor_type,
@@ -77,7 +77,7 @@ class AuditService:
         """Log failed authentication attempt."""
         event = AuditEvent(
             event_id=f"evt_{datetime.utcnow().timestamp()}",
-            event_type=AuditEventType.USER_LOGIN_FAILED,
+            event_type=AuditEventType.LOGIN_FAILED,
             timestamp=datetime.utcnow(),
             actor_id=actor_id,
             actor_type=actor_type,
@@ -303,7 +303,7 @@ class AuditService:
         description: str,
         severity: AuditEventSeverity = AuditEventSeverity.INFO,
         actor_id: str = "system",
-        actor_type: str = "system",
+        actor_type: str = "user",
         road_id: str = None,
         device_id: str = None,
         metadata: Dict[str, Any] = None,

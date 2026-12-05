@@ -44,6 +44,7 @@ class AuditEventType(str, Enum):
     # Configuration events
     CONFIG_CHANGED = "config_changed"
     RETENTION_RUN = "retention_run"
+    DATA_ARCHIVED = "data_archived"
     DATA_EXPORTED = "data_exported"
     DATA_DELETED = "data_deleted"
 
