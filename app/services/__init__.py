@@ -24,6 +24,10 @@ from app.services.traffic_engine import (
     ThresholdStrategy,
     RoadData,
 )
+from app.services.advisory_service import (
+    AdvisoryService,
+    get_advisory_service,
+)
 
 __all__ = [
     "AuthenticationService",
@@ -44,4 +48,6 @@ __all__ = [
     "TrafficStrategy",
     "ThresholdStrategy",
     "RoadData",
+    "AdvisoryService",
+    "get_advisory_service",
 ]
