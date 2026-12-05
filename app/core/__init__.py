@@ -20,6 +20,8 @@ from app.core.exceptions import (
     DatabaseError,
     WeatherError,
     RetentionError,
+    RateLimitError,
+    PayloadTooLargeError,
 )
 from app.core.security import SecurityManager, get_security_manager
 
@@ -43,6 +45,8 @@ __all__ = [
     "DatabaseError",
     "WeatherError",
     "RetentionError",
+    "RateLimitError",
+    "PayloadTooLargeError",
     # Security
     "SecurityManager",
     "get_security_manager",

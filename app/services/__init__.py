@@ -8,6 +8,15 @@ traffic engine, advisory, audit, and retention services.
 from app.services.authentication import AuthenticationService, get_authentication_service
 from app.services.authorization import AuthorizationService, get_authorization_service
 from app.services.device_service import DeviceService, get_device_service
+from app.services.security_pipeline import (
+    SecurityPipelineService,
+    get_security_pipeline,
+    PipelineResult,
+    CameraReadingPayload,
+    SpeedSensorReadingPayload,
+    TrafficLightReadingPayload,
+    ReadingPayload,
+)
 
 __all__ = [
     "AuthenticationService",
@@ -16,4 +25,11 @@ __all__ = [
     "get_authorization_service",
     "DeviceService",
     "get_device_service",
+    "SecurityPipelineService",
+    "get_security_pipeline",
+    "PipelineResult",
+    "CameraReadingPayload",
+    "SpeedSensorReadingPayload",
+    "TrafficLightReadingPayload",
+    "ReadingPayload",
 ]

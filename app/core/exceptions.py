@@ -104,3 +104,17 @@ class RetentionError(SmartRoadError):
 
     def __init__(self, message: str):
         super().__init__(message, "RETENTION_ERROR")
+
+
+class RateLimitError(SmartRoadError):
+    """Raised when rate limit is exceeded."""
+
+    def __init__(self, message: str = "Rate limit exceeded"):
+        super().__init__(message, "RATE_LIMIT_ERROR")
+
+
+class PayloadTooLargeError(SmartRoadError):
+    """Raised when payload exceeds maximum allowed size."""
+
+    def __init__(self, message: str):
+        super().__init__(message, "PAYLOAD_TOO_LARGE")
