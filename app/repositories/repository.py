@@ -208,6 +208,16 @@ class SmartRoadRepository(ABC):
         """Get count of readings older than specified days."""
         pass
 
+    @abstractmethod
+    def get_archived_reading_count(self) -> int:
+        """Get total count of archived readings."""
+        pass
+
+    @abstractmethod
+    def get_raw_reading_count(self) -> int:
+        """Get total count of non-archived (raw) readings."""
+        pass
+
     # Initialization
     @abstractmethod
     def initialize(self) -> None:

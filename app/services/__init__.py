@@ -28,6 +28,14 @@ from app.services.advisory_service import (
     AdvisoryService,
     get_advisory_service,
 )
+from app.services.audit_service import (
+    AuditService,
+    get_audit_service,
+)
+from app.services.retention_service import (
+    RetentionService,
+    get_retention_service,
+)
 
 __all__ = [
     "AuthenticationService",
@@ -50,4 +58,8 @@ __all__ = [
     "RoadData",
     "AdvisoryService",
     "get_advisory_service",
+    "AuditService",
+    "get_audit_service",
+    "RetentionService",
+    "get_retention_service",
 ]

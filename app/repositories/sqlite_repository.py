@@ -725,6 +725,16 @@ class SQLiteRepository(SmartRoadRepository):
             """, (f"-{days}",))
             return cursor.fetchone()["count"]
 
+    def get_archived_reading_count(self) -> int:
+        with self._get_connection() as conn:
+            cursor = conn.execute("SELECT COUNT(*) as count FROM readings WHERE archived=1")
+            return cursor.fetchone()["count"]
+
+    def get_raw_reading_count(self) -> int:
+        with self._get_connection() as conn:
+            cursor = conn.execute("SELECT COUNT(*) as count FROM readings WHERE archived=0")
+            return cursor.fetchone()["count"]
+
     # In-memory structure accessors (for the dictionary, list, set pattern)
     def get_users_dict(self) -> Dict[str, User]:
         """Get the in-memory users dictionary."""
