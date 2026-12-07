@@ -2,14 +2,15 @@
 Unit tests for AuditService.
 """
 
-import pytest
-from datetime import datetime, timedelta
-from unittest.mock import Mock, MagicMock
+from datetime import datetime
+from unittest.mock import Mock
 
-from app.services.audit_service import AuditService
-from app.models.audit_event import AuditEvent, AuditEventType, AuditEventSeverity
+import pytest
+
+from app.models.audit_event import AuditEvent, AuditEventSeverity, AuditEventType
+from app.models.device import Device, DeviceStatus, DeviceType
 from app.models.user import User, UserRole, UserStatus
-from app.models.device import Device, DeviceType, DeviceStatus
+from app.services.audit_service import AuditService
 
 
 class TestAuditService:
@@ -167,7 +168,10 @@ class TestAuditService:
         event = mock_repo.add_event.call_args[0][0]
         assert event.event_type == AuditEventType.PERMISSION_DENIED
         assert event.severity == AuditEventSeverity.WARNING
-        assert "PERMISSION_DENIED" in event.description or "Permission denied" in event.description
+        assert (
+            "PERMISSION_DENIED" in event.description
+            or "Permission denied" in event.description
+        )
 
     def test_log_role_change(self, audit_service, mock_repo):
         """Test logging role change."""
@@ -244,12 +248,12 @@ class TestGetAuditService:
 
     def test_get_audit_service_creates_instance(self):
         """Test that get_audit_service creates a new instance."""
-        from app.services.audit_service import get_audit_service, _audit_service
-        from app.repositories.sqlite_repository import SQLiteRepository
-        from app.core.config import get_settings
-
         # Reset global
         import app.services.audit_service as audit_module
+        from app.core.config import get_settings
+        from app.repositories.sqlite_repository import SQLiteRepository
+        from app.services.audit_service import get_audit_service
+
         audit_module._audit_service = None
 
         repo = SQLiteRepository(get_settings().database_url)
@@ -264,10 +268,10 @@ class TestGetAuditService:
 
     def test_get_audit_service_requires_repo_first(self):
         """Test that get_audit_service requires repository on first call."""
-        from app.services.audit_service import get_audit_service
-        from app.core.exceptions import ConfigurationError
-
         import app.services.audit_service as audit_module
+        from app.core.exceptions import ConfigurationError
+        from app.services.audit_service import get_audit_service
+
         audit_module._audit_service = None
 
         with pytest.raises(ConfigurationError):

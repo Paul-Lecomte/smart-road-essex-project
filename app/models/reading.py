@@ -7,7 +7,6 @@ Represents validated sensor observations with security envelope.
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 
 
 class ReadingType(str, Enum):
@@ -32,20 +31,20 @@ class Reading:
     timestamp: datetime
     reading_type: ReadingType
     # Camera fields
-    vehicle_count: Optional[int] = None
+    vehicle_count: int | None = None
     # Speed sensor fields
-    average_speed: Optional[float] = None
-    speed_vehicle_count: Optional[int] = None
+    average_speed: float | None = None
+    speed_vehicle_count: int | None = None
     # Traffic light fields
-    signal_phase: Optional[str] = None
-    fault_status: Optional[bool] = None
+    signal_phase: str | None = None
+    fault_status: bool | None = None
     # Security envelope
     nonce: str = ""
     signature: str = ""
     # Processing metadata
     received_at: datetime = field(default_factory=datetime.utcnow)
     processed: bool = False
-    encrypted_data: Optional[bytes] = None
+    encrypted_data: bytes | None = None
 
     def __post_init__(self):
         """Validate reading data after initialization."""
@@ -56,7 +55,7 @@ class Reading:
         if not self.road_id:
             raise ValueError("road_id cannot be empty")
         if not isinstance(self.reading_type, ReadingType):
-            raise ValueError(f"Invalid reading type: {self.reading_type}")
+            raise TypeError(f"Invalid reading type: {self.reading_type}")
         if self.timestamp is None:
             raise ValueError("timestamp cannot be None")
 
@@ -72,7 +71,9 @@ class Reading:
             if self.average_speed < 0:
                 raise ValueError("average_speed cannot be negative")
             if self.average_speed > 500:
-                raise ValueError("average_speed exceeds maximum plausible value (500 km/h)")
+                raise ValueError(
+                    "average_speed exceeds maximum plausible value (500 km/h)"
+                )
             if self.speed_vehicle_count is not None and self.speed_vehicle_count < 0:
                 raise ValueError("speed_vehicle_count cannot be negative")
         elif self.reading_type == ReadingType.TRAFFIC_LIGHT:
@@ -95,7 +96,7 @@ class Reading:
             return self.speed_vehicle_count or 0
         return 0
 
-    def get_average_speed(self) -> Optional[float]:
+    def get_average_speed(self) -> float | None:
         """Get the average speed for this reading (speed sensor only)."""
         if self.reading_type == ReadingType.SPEED_SENSOR:
             return self.average_speed

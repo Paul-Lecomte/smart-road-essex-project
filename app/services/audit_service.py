@@ -4,12 +4,10 @@ Audit service for SmartRoad.
 Provides centralized audit logging with structured events.
 """
 
-from datetime import datetime
-from typing import Optional, Dict, Any
+from datetime import UTC, datetime
+from typing import Any
 
-from app.models.audit_event import AuditEvent, AuditEventType, AuditEventSeverity
-from app.models.user import User
-from app.models.device import Device
+from app.models.audit_event import AuditEvent, AuditEventSeverity, AuditEventType
 from app.repositories.repository import SmartRoadRepository
 
 
@@ -44,15 +42,15 @@ class AuditService:
         actor_id: str,
         actor_type: str,
         description: str = "Successful authentication",
-        road_id: str = None,
-        device_id: str = None,
-        metadata: Dict[str, Any] = None,
+        road_id: str | None = None,
+        device_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Log successful authentication."""
         event = AuditEvent(
-            event_id=f"evt_{datetime.utcnow().timestamp()}",
+            event_id=f"evt_{datetime.now(UTC).timestamp()}",
             event_type=AuditEventType.LOGIN_SUCCESS,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=actor_id,
             actor_type=actor_type,
             severity=AuditEventSeverity.INFO,
@@ -70,15 +68,15 @@ class AuditService:
         actor_id: str,
         actor_type: str,
         reason: str,
-        road_id: str = None,
-        device_id: str = None,
-        metadata: Dict[str, Any] = None,
+        road_id: str | None = None,
+        device_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Log failed authentication attempt."""
         event = AuditEvent(
-            event_id=f"evt_{datetime.utcnow().timestamp()}",
+            event_id=f"evt_{datetime.now(UTC).timestamp()}",
             event_type=AuditEventType.LOGIN_FAILED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=actor_id,
             actor_type=actor_type,
             severity=AuditEventSeverity.WARNING,
@@ -96,13 +94,13 @@ class AuditService:
         device_id: str,
         road_id: str,
         actor_id: str,
-        metadata: Dict[str, Any] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Log device registration."""
         event = AuditEvent(
-            event_id=f"evt_{datetime.utcnow().timestamp()}",
+            event_id=f"evt_{datetime.now(UTC).timestamp()}",
             event_type=AuditEventType.DEVICE_REGISTERED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=actor_id,
             actor_type="user",
             severity=AuditEventSeverity.INFO,
@@ -120,13 +118,13 @@ class AuditService:
         device_id: str,
         road_id: str,
         actor_id: str,
-        metadata: Dict[str, Any] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Log device revocation."""
         event = AuditEvent(
-            event_id=f"evt_{datetime.utcnow().timestamp()}",
+            event_id=f"evt_{datetime.now(UTC).timestamp()}",
             event_type=AuditEventType.DEVICE_REVOKED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=actor_id,
             actor_type="user",
             severity=AuditEventSeverity.WARNING,
@@ -145,7 +143,7 @@ class AuditService:
         road_id: str,
         reason: str,
         error_type: str,
-        metadata: Dict[str, Any] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Log rejected device reading."""
         severity_map = {
@@ -160,9 +158,9 @@ class AuditService:
         }
 
         event = AuditEvent(
-            event_id=f"evt_{datetime.utcnow().timestamp()}",
+            event_id=f"evt_{datetime.now(UTC).timestamp()}",
             event_type=AuditEventType.READING_REJECTED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=device_id,
             actor_type="device",
             severity=severity_map.get(error_type, AuditEventSeverity.WARNING),
@@ -170,7 +168,9 @@ class AuditService:
             road_id=road_id,
             device_id=device_id,
         )
-        event = event.with_metadata("error_type", error_type).with_metadata("reason", reason)
+        event = event.with_metadata("error_type", error_type).with_metadata(
+            "reason", reason
+        )
         if metadata:
             for k, v in metadata.items():
                 event = event.with_metadata(k, v)
@@ -182,21 +182,23 @@ class AuditService:
         actor_type: str,
         resource: str,
         action: str,
-        road_id: str = None,
-        metadata: Dict[str, Any] = None,
+        road_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Log permission/authorization failure."""
         event = AuditEvent(
-            event_id=f"evt_{datetime.utcnow().timestamp()}",
+            event_id=f"evt_{datetime.now(UTC).timestamp()}",
             event_type=AuditEventType.PERMISSION_DENIED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=actor_id,
             actor_type=actor_type,
             severity=AuditEventSeverity.WARNING,
             description=f"Permission denied: {actor_type} {actor_id} attempted {action} on {resource}",
             road_id=road_id,
         )
-        event = event.with_metadata("resource", resource).with_metadata("action", action)
+        event = event.with_metadata("resource", resource).with_metadata(
+            "action", action
+        )
         if metadata:
             for k, v in metadata.items():
                 event = event.with_metadata(k, v)
@@ -208,19 +210,23 @@ class AuditService:
         old_role: str,
         new_role: str,
         actor_id: str,
-        metadata: Dict[str, Any] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Log user role change."""
         event = AuditEvent(
-            event_id=f"evt_{datetime.utcnow().timestamp()}",
+            event_id=f"evt_{datetime.now(UTC).timestamp()}",
             event_type=AuditEventType.ROLE_CHANGED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=actor_id,
             actor_type="user",
             severity=AuditEventSeverity.INFO,
             description=f"Role changed for user {target_user_id}: {old_role} -> {new_role}",
         )
-        event = event.with_metadata("target_user_id", target_user_id).with_metadata("old_role", old_role).with_metadata("new_role", new_role)
+        event = (
+            event.with_metadata("target_user_id", target_user_id)
+            .with_metadata("old_role", old_role)
+            .with_metadata("new_role", new_role)
+        )
         if metadata:
             for k, v in metadata.items():
                 event = event.with_metadata(k, v)
@@ -232,13 +238,13 @@ class AuditService:
         old_value: str,
         new_value: str,
         actor_id: str,
-        metadata: Dict[str, Any] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Log configuration change."""
         event = AuditEvent(
-            event_id=f"evt_{datetime.utcnow().timestamp()}",
+            event_id=f"evt_{datetime.now(UTC).timestamp()}",
             event_type=AuditEventType.CONFIG_CHANGED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=actor_id,
             actor_type="user",
             severity=AuditEventSeverity.INFO,
@@ -256,19 +262,21 @@ class AuditService:
         actor_id: str,
         data_type: str,
         record_count: int,
-        metadata: Dict[str, Any] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Log data export operation."""
         event = AuditEvent(
-            event_id=f"evt_{datetime.utcnow().timestamp()}",
+            event_id=f"evt_{datetime.now(UTC).timestamp()}",
             event_type=AuditEventType.DATA_EXPORTED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=actor_id,
             actor_type="user",
             severity=AuditEventSeverity.INFO,
             description=f"Data export: {data_type} ({record_count} records)",
         )
-        event = event.with_metadata("data_type", data_type).with_metadata("record_count", record_count)
+        event = event.with_metadata("data_type", data_type).with_metadata(
+            "record_count", record_count
+        )
         if metadata:
             for k, v in metadata.items():
                 event = event.with_metadata(k, v)
@@ -279,19 +287,21 @@ class AuditService:
         actor_id: str,
         data_type: str,
         record_count: int,
-        metadata: Dict[str, Any] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Log data deletion operation."""
         event = AuditEvent(
-            event_id=f"evt_{datetime.utcnow().timestamp()}",
+            event_id=f"evt_{datetime.now(UTC).timestamp()}",
             event_type=AuditEventType.DATA_DELETED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=actor_id,
             actor_type="user",
             severity=AuditEventSeverity.WARNING,
             description=f"Data deletion: {data_type} ({record_count} records)",
         )
-        event = event.with_metadata("data_type", data_type).with_metadata("record_count", record_count)
+        event = event.with_metadata("data_type", data_type).with_metadata(
+            "record_count", record_count
+        )
         if metadata:
             for k, v in metadata.items():
                 event = event.with_metadata(k, v)
@@ -304,15 +314,15 @@ class AuditService:
         severity: AuditEventSeverity = AuditEventSeverity.INFO,
         actor_id: str = "system",
         actor_type: str = "user",
-        road_id: str = None,
-        device_id: str = None,
-        metadata: Dict[str, Any] = None,
+        road_id: str | None = None,
+        device_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Log a generic system event."""
         event = AuditEvent(
-            event_id=f"evt_{datetime.utcnow().timestamp()}",
+            event_id=f"evt_{datetime.now(UTC).timestamp()}",
             event_type=event_type,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=actor_id,
             actor_type=actor_type,
             severity=severity,
@@ -327,7 +337,7 @@ class AuditService:
 
 
 # Global audit service instance
-_audit_service: Optional[AuditService] = None
+_audit_service: AuditService | None = None
 
 
 def get_audit_service(repository: SmartRoadRepository = None) -> AuditService:
@@ -347,6 +357,7 @@ def get_audit_service(repository: SmartRoadRepository = None) -> AuditService:
     if _audit_service is None:
         if repository is None:
             from app.core.exceptions import ConfigurationError
+
             raise ConfigurationError("Repository required for first initialization")
         _audit_service = AuditService(repository)
     return _audit_service

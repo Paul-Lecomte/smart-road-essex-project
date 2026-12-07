@@ -5,6 +5,7 @@ Main entry point for the REST API.
 """
 
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -25,16 +26,17 @@ async def lifespan(app: FastAPI):
 
     # Initialize repository (creates tables, seeds data)
     from app.repositories.sqlite_repository import SQLiteRepository
+
     repo = SQLiteRepository()
     repo.initialize()
 
     # Initialize global service instances
+    from app.services.advisory_service import get_advisory_service
     from app.services.authentication import get_authentication_service
     from app.services.authorization import get_authorization_service
     from app.services.device_service import get_device_service
     from app.services.security_pipeline import get_security_pipeline
     from app.services.traffic_engine import get_traffic_engine
-    from app.services.advisory_service import get_advisory_service
 
     get_authentication_service(repo)
     get_authorization_service(repo)

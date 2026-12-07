@@ -1,0 +1,145 @@
+@startuml
+' ============================================================
+' SmartRoad - Component & Deployment Diagram
+' ============================================================
+' Shows system components, interfaces, and deployment topology
+' ============================================================
+
+node "Client Machine" {
+    [Web Browser] as Browser
+    [Terminal] as Terminal
+}
+
+node "Application Server" {
+    package "SmartRoad Application" {
+        [FastAPI Server\n:8000] as API
+        [Streamlit Dashboard\n:8501] as Dashboard
+        [CLI Application] as CLI
+    }
+
+    package "Core Services" {
+        [Authentication Service] as AuthSvc
+        [Authorization Service] as AuthzSvc
+        [Device Service] as DeviceSvc
+        [Security Pipeline] as Pipeline
+        [Traffic Engine] as TrafficEng
+        [Advisory Service] as AdvisorySvc
+        [Audit Service] as AuditSvc
+        [Retention Service] as RetentionSvc
+        [Weather Service] as WeatherSvc
+    }
+
+    package "Data Access" {
+        [SQLiteRepository] as Repo
+    }
+
+    database "SQLite Database\n(smartroad.db)" as DB {
+        + users
+        + devices
+        + roads
+        + readings
+        + advisories
+        + audit_events
+        + nonces
+        + revoked_devices
+        + retention_state
+    }
+}
+
+node "External Services" {
+    [Open-Meteo API\napi.open-meteo.com] as WeatherAPI
+}
+
+' ============================================================
+' Interfaces
+' ============================================================
+
+Browser --> API : HTTPS/REST\n/api/v1/*
+Browser --> Dashboard : HTTPS\nStreamlit UI
+
+Terminal --> CLI : Local process
+CLI --> API : HTTPS/REST\n/api/v1/*
+
+API --> AuthSvc : authenticate(), verify_session()
+API --> AuthzSvc : require_role(), require_road_access()
+API --> DeviceSvc : register_device(), revoke_device()
+API --> Pipeline : process_reading()
+API --> AdvisorySvc : generate_advisory(), get_advisory()
+API --> AuditSvc : get_audit_events()
+API --> RetentionSvc : export_user_data(), delete_user_data(), run_retention_cycle()
+API --> WeatherSvc : get_weather()
+
+Dashboard --> AuthSvc : authenticate(), verify_session()
+Dashboard --> AuthzSvc : can_access_road(), can_view_audit()
+Dashboard --> DeviceSvc : list_devices(), get_device_status()
+Dashboard --> AdvisorySvc : get_active_advisory()
+Dashboard --> AuditSvc : get_audit_events()
+Dashboard --> RetentionSvc : get_status()
+Dashboard --> WeatherSvc : get_weather()
+
+CLI --> AuthSvc : authenticate(), verify_session()
+CLI --> AuthzSvc : can_access_road(), can_manage_devices()
+CLI --> DeviceSvc : list_devices()
+CLI --> AdvisorySvc : get_active_advisory()
+CLI --> AuditSvc : get_audit_events()
+CLI --> RetentionSvc : export_user_data(), delete_user_data(), run_retention_cycle()
+
+AuthSvc --> Repo : get_user(), create_user()
+AuthzSvc --> Repo : get_user(), list_users()
+DeviceSvc --> Repo : CRUD devices
+Pipeline --> Repo : get_device(), check_nonce(), store_nonce(), save_reading()
+Pipeline --> AuthSvc : (indirect via SecurityManager)
+TrafficEng --> Repo : get_latest_readings()
+AdvisorySvc --> Repo : save_advisory(), get_latest_advisory()
+AdvisorySvc --> TrafficEng : evaluate()
+AuditSvc --> Repo : save_audit_event(), get_audit_events()
+RetentionSvc --> Repo : archive/delete readings, export/delete users
+WeatherSvc --> WeatherAPI : HTTP GET /v1/forecast
+
+Repo --> DB : SQL queries (SQLAlchemy)
+
+' ============================================================
+' Security Boundaries
+' ============================================================
+
+boundary "TLS 1.3" as TLS {
+    API
+    Dashboard
+}
+
+boundary "Application Layer" as AppLayer {
+    AuthSvc
+    AuthzSvc
+    DeviceSvc
+    Pipeline
+    TrafficEng
+    AdvisorySvc
+    AuditSvc
+    RetentionSvc
+    WeatherSvc
+    Repo
+}
+
+boundary "Data Layer" as DataLayer {
+    DB
+}
+
+boundary "External" as External {
+    WeatherAPI
+}
+
+' ============================================================
+' Data Flows with Security Annotations
+' ============================================================
+
+note right of API : Rate limiting\nRequest size limits\nCORS headers
+
+note right of Pipeline : 7-stage pipeline\n1. Transport\n2. Device Auth\n3. Road Auth\n4. Freshness/Nonce\n5. HMAC Verify\n6. Payload Val\n7. Process/Audit
+
+note right of Repo : Fernet encryption\n(readings at rest)\nBcrypt (passwords)\nHMAC keys stored\nbase64 encoded
+
+note right of AdvisorySvc : Canonicalization\nHMAC-SHA256 signing\n1-hour expiry
+
+note right of WeatherSvc : In-memory cache\nTTL: 10 minutes\nGraceful degradation
+
+@enduml

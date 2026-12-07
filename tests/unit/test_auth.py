@@ -2,22 +2,26 @@
 Unit tests for SmartRoad authentication and authorization services.
 """
 
-import pytest
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
+import pytest
+
+from app.core.config import Settings
+from app.core.exceptions import (
+    AuthenticationError,
+    AuthorizationError,
+    FreshnessError,
+    ReplayAttackError,
+    SignatureError,
+)
+from app.core.security import SecurityManager
+from app.models.device import Device, DeviceStatus, DeviceType
 from app.models.user import User, UserRole, UserStatus
-from app.models.device import Device, DeviceType, DeviceStatus
-from app.models.road import Road
-from app.models.reading import Reading, ReadingType
-from app.models.audit_event import AuditEvent, AuditEventType, AuditEventSeverity
 from app.repositories.sqlite_repository import SQLiteRepository
 from app.services.authentication import AuthenticationService
 from app.services.authorization import AuthorizationService
 from app.services.device_service import DeviceService
-from app.core.security import SecurityManager
-from app.core.config import Settings
-from app.core.exceptions import AuthenticationError, AuthorizationError, DeviceError, SignatureError, ReplayAttackError, FreshnessError
 
 
 class TestAuthenticationService:
@@ -42,6 +46,7 @@ class TestAuthenticationService:
 
         # Replace global security manager for tests
         import app.core.security as security_module
+
         security_module._security_manager = self.security
 
         # Create services
@@ -133,7 +138,7 @@ class TestAuthenticationService:
 
     def test_user_logout(self):
         """Test user logout."""
-        user, session_id = self.auth.authenticate_user("admin", "admin123")
+        _user, session_id = self.auth.authenticate_user("admin", "admin123")
         assert self.auth.validate_user_session(session_id) is not None
 
         result = self.auth.logout_user(session_id)
@@ -149,7 +154,7 @@ class TestAuthenticationService:
 
     def test_validate_expired_session(self):
         """Test expired session validation."""
-        user, session_id = self.auth.authenticate_user("admin", "admin123")
+        _user, session_id = self.auth.authenticate_user("admin", "admin123")
         # Manually expire the session
         self.auth._user_sessions[session_id]["expires_at"] = 0
         validated = self.auth.validate_user_session(session_id)
@@ -157,11 +162,13 @@ class TestAuthenticationService:
 
     def test_change_password(self):
         """Test password change."""
-        result = self.auth.change_password(self.admin_user.user_id, "admin123", "newpassword123")
+        result = self.auth.change_password(
+            self.admin_user.user_id, "admin123", "newpassword123"
+        )
         assert result is True
 
         # Verify new password works
-        user, session_id = self.auth.authenticate_user("admin", "newpassword123")
+        user, _session_id = self.auth.authenticate_user("admin", "newpassword123")
         assert user.username == "admin"
 
     def test_change_password_wrong_old(self):
@@ -173,19 +180,24 @@ class TestAuthenticationService:
         """Test successful device authentication."""
         # Create a valid reading payload
         import json
+
         payload_data = {
             "reading_id": "r_001",
             "device_id": self.test_device.device_id,
             "road_id": "ROAD_A",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "reading_type": "camera",
             "vehicle_count": 42,
             "nonce": "test_nonce_123",
         }
-        payload = json.dumps(payload_data, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_data, sort_keys=True, separators=(",", ":")
+        ).encode()
 
         # Generate signature
-        signature = self.security.generate_hmac(payload, self.test_device.secret_key.encode())
+        signature = self.security.generate_hmac(
+            payload, self.test_device.secret_key.encode()
+        )
         timestamp = time.time()
         nonce = "test_nonce_123"
 
@@ -202,16 +214,19 @@ class TestAuthenticationService:
     def test_device_authentication_invalid_signature(self):
         """Test device authentication with invalid signature."""
         import json
+
         payload_data = {
             "reading_id": "r_001",
             "device_id": self.test_device.device_id,
             "road_id": "ROAD_A",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "reading_type": "camera",
             "vehicle_count": 42,
             "nonce": "test_nonce_456",
         }
-        payload = json.dumps(payload_data, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_data, sort_keys=True, separators=(",", ":")
+        ).encode()
 
         # Wrong signature
         signature = "invalid_signature"
@@ -230,18 +245,23 @@ class TestAuthenticationService:
     def test_device_authentication_replay_attack(self):
         """Test device authentication rejects replayed nonce."""
         import json
+
         payload_data = {
             "reading_id": "r_001",
             "device_id": self.test_device.device_id,
             "road_id": "ROAD_A",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "reading_type": "camera",
             "vehicle_count": 42,
             "nonce": "replay_nonce_789",
         }
-        payload = json.dumps(payload_data, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_data, sort_keys=True, separators=(",", ":")
+        ).encode()
 
-        signature = self.security.generate_hmac(payload, self.test_device.secret_key.encode())
+        signature = self.security.generate_hmac(
+            payload, self.test_device.secret_key.encode()
+        )
         timestamp = time.time()
         nonce = "replay_nonce_789"
 
@@ -267,19 +287,26 @@ class TestAuthenticationService:
     def test_device_authentication_expired_timestamp(self):
         """Test device authentication rejects expired timestamp."""
         import json
+
         payload_data = {
             "reading_id": "r_001",
             "device_id": self.test_device.device_id,
             "road_id": "ROAD_A",
-            "timestamp": (datetime.now(timezone.utc) - timedelta(seconds=400)).isoformat(),  # Older than 300s window
+            "timestamp": (
+                datetime.now(UTC) - timedelta(seconds=400)
+            ).isoformat(),  # Older than 300s window
             "reading_type": "camera",
             "vehicle_count": 42,
             "nonce": "expired_nonce_123",
         }
-        payload = json.dumps(payload_data, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_data, sort_keys=True, separators=(",", ":")
+        ).encode()
 
-        signature = self.security.generate_hmac(payload, self.test_device.secret_key.encode())
-        timestamp = (datetime.now(timezone.utc) - timedelta(seconds=400)).timestamp()
+        signature = self.security.generate_hmac(
+            payload, self.test_device.secret_key.encode()
+        )
+        timestamp = (datetime.now(UTC) - timedelta(seconds=400)).timestamp()
         nonce = "expired_nonce_123"
 
         with pytest.raises(FreshnessError):
@@ -294,16 +321,19 @@ class TestAuthenticationService:
     def test_device_authentication_unknown_device(self):
         """Test device authentication rejects unknown device."""
         import json
+
         payload_data = {
             "reading_id": "r_001",
             "device_id": "unknown_device",
             "road_id": "ROAD_A",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "reading_type": "camera",
             "vehicle_count": 42,
             "nonce": "unknown_nonce_123",
         }
-        payload = json.dumps(payload_data, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_data, sort_keys=True, separators=(",", ":")
+        ).encode()
 
         signature = self.security.generate_hmac(payload, b"fake_secret")
         timestamp = time.time()
@@ -330,20 +360,30 @@ class TestAuthorizationService:
 
         # Create test users
         self.admin = User(
-            user_id="admin_001", username="admin", password_hash="hash",
+            user_id="admin_001",
+            username="admin",
+            password_hash="hash",
             role=UserRole.ADMIN,
         )
         self.operator = User(
-            user_id="op_001", username="operator", password_hash="hash",
-            role=UserRole.OPERATOR, assigned_roads=frozenset(["ROAD_A"]),
+            user_id="op_001",
+            username="operator",
+            password_hash="hash",
+            role=UserRole.OPERATOR,
+            assigned_roads=frozenset(["ROAD_A"]),
         )
         self.auditor = User(
-            user_id="aud_001", username="auditor", password_hash="hash",
+            user_id="aud_001",
+            username="auditor",
+            password_hash="hash",
             role=UserRole.AUDITOR,
         )
         self.inactive = User(
-            user_id="inact_001", username="inactive", password_hash="hash",
-            role=UserRole.OPERATOR, assigned_roads=frozenset(["ROAD_A"]),
+            user_id="inact_001",
+            username="inactive",
+            password_hash="hash",
+            role=UserRole.OPERATOR,
+            assigned_roads=frozenset(["ROAD_A"]),
             status=UserStatus.INACTIVE,
         )
 
@@ -360,11 +400,24 @@ class TestAuthorizationService:
 
     def test_operator_road_permissions(self):
         """Test operator permissions with road assignment."""
-        assert self.authz.check_permission(self.operator, "view_roads", "ROAD_A") is True
-        assert self.authz.check_permission(self.operator, "view_readings", "ROAD_A") is True
-        assert self.authz.check_permission(self.operator, "view_advisories", "ROAD_A") is True
-        assert self.authz.check_permission(self.operator, "view_roads", "ROAD_B") is False
-        assert self.authz.check_permission(self.operator, "view_readings", "ROAD_B") is False
+        assert (
+            self.authz.check_permission(self.operator, "view_roads", "ROAD_A") is True
+        )
+        assert (
+            self.authz.check_permission(self.operator, "view_readings", "ROAD_A")
+            is True
+        )
+        assert (
+            self.authz.check_permission(self.operator, "view_advisories", "ROAD_A")
+            is True
+        )
+        assert (
+            self.authz.check_permission(self.operator, "view_roads", "ROAD_B") is False
+        )
+        assert (
+            self.authz.check_permission(self.operator, "view_readings", "ROAD_B")
+            is False
+        )
 
     def test_operator_no_management_permissions(self):
         """Test operator cannot manage devices or users."""
@@ -376,12 +429,17 @@ class TestAuthorizationService:
         """Test auditor permissions."""
         assert self.authz.check_permission(self.auditor, "view_events") is True
         assert self.authz.check_permission(self.auditor, "view_roads") is False
-        assert self.authz.check_permission(self.auditor, "view_readings", "ROAD_A") is False
+        assert (
+            self.authz.check_permission(self.auditor, "view_readings", "ROAD_A")
+            is False
+        )
         assert self.authz.check_permission(self.auditor, "manage_users") is False
 
     def test_inactive_user_no_permissions(self):
         """Test inactive user has no permissions."""
-        assert self.authz.check_permission(self.inactive, "view_roads", "ROAD_A") is False
+        assert (
+            self.authz.check_permission(self.inactive, "view_roads", "ROAD_A") is False
+        )
         assert self.authz.check_permission(self.inactive, "view_events") is False
 
     def test_require_permission_raises(self):
@@ -392,8 +450,11 @@ class TestAuthorizationService:
     def test_device_road_access(self):
         """Test device road access check."""
         device = Device(
-            device_id="cam_001", device_type=DeviceType.CAMERA,
-            road_id="ROAD_A", status=DeviceStatus.ACTIVE, secret_key="secret"
+            device_id="cam_001",
+            device_type=DeviceType.CAMERA,
+            road_id="ROAD_A",
+            status=DeviceStatus.ACTIVE,
+            secret_key="secret",
         )
         assert self.authz.check_device_road_access(device, "ROAD_A") is True
         assert self.authz.check_device_road_access(device, "ROAD_B") is False
@@ -401,8 +462,11 @@ class TestAuthorizationService:
     def test_device_road_access_inactive(self):
         """Test inactive device has no road access."""
         device = Device(
-            device_id="cam_001", device_type=DeviceType.CAMERA,
-            road_id="ROAD_A", status=DeviceStatus.INACTIVE, secret_key="secret"
+            device_id="cam_001",
+            device_type=DeviceType.CAMERA,
+            road_id="ROAD_A",
+            status=DeviceStatus.INACTIVE,
+            secret_key="secret",
         )
         assert self.authz.check_device_road_access(device, "ROAD_A") is False
 
@@ -428,7 +492,9 @@ class TestDeviceService:
         self.device_service = DeviceService(self.repo)
 
         self.admin_user = self.auth.create_user(
-            username="admin", password="admin123", role=UserRole.ADMIN,
+            username="admin",
+            password="admin123",
+            role=UserRole.ADMIN,
         )
 
     def teardown_method(self):
@@ -451,7 +517,9 @@ class TestDeviceService:
     def test_register_device_requires_admin(self):
         """Test device registration requires admin."""
         operator = self.auth.create_user(
-            username="op", password="pass", role=UserRole.OPERATOR,
+            username="op",
+            password="pass",
+            role=UserRole.OPERATOR,
         )
         with pytest.raises(AuthorizationError):
             self.device_service.register_device(
@@ -487,7 +555,9 @@ class TestDeviceService:
         )
         old_key = device.secret_key
 
-        updated = self.device_service.rotate_device_key(self.admin_user, device.device_id)
+        updated = self.device_service.rotate_device_key(
+            self.admin_user, device.device_id
+        )
         assert updated.secret_key != old_key
         assert len(updated.secret_key) == 64
 
@@ -517,14 +587,22 @@ class TestDeviceService:
         assert retrieved.secret_key == ""
 
         # With include_secret=True should include secret
-        retrieved_with_secret = self.device_service.get_device(device.device_id, include_secret=True)
+        retrieved_with_secret = self.device_service.get_device(
+            device.device_id, include_secret=True
+        )
         assert retrieved_with_secret.secret_key == device.secret_key
 
     def test_list_devices(self):
         """Test listing devices."""
-        self.device_service.register_device(self.admin_user, DeviceType.CAMERA, "ROAD_A")
-        self.device_service.register_device(self.admin_user, DeviceType.SPEED_SENSOR, "ROAD_A")
-        self.device_service.register_device(self.admin_user, DeviceType.CAMERA, "ROAD_B")
+        self.device_service.register_device(
+            self.admin_user, DeviceType.CAMERA, "ROAD_A"
+        )
+        self.device_service.register_device(
+            self.admin_user, DeviceType.SPEED_SENSOR, "ROAD_A"
+        )
+        self.device_service.register_device(
+            self.admin_user, DeviceType.CAMERA, "ROAD_B"
+        )
 
         all_devices = self.device_service.list_devices()
         assert len(all_devices) == 3

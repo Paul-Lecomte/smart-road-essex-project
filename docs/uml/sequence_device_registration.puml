@@ -1,0 +1,168 @@
+@startuml
+' ============================================================
+' SmartRoad - Sequence Diagram: Device Registration & Key Rotation
+' ============================================================
+' Admin registers device, HMAC key generation, key rotation, revocation
+' Poster Section 13: API Endpoint Contract (POST /admin/devices)
+' ============================================================
+
+actor "Admin User" as Admin
+participant "Dashboard/CLI" as Client
+participant "FastAPI\n/app/main.py" as API
+participant "AuthenticationService\n/services/authentication.py" as AuthService
+participant "AuthorizationService\n/services/authorization.py" as AuthzService
+participant "DeviceService\n/services/device_service.py" as DeviceService
+participant "SecurityManager\n/core/security.py" as Security
+participant "SQLiteRepository\n/repositories/sqlite_repository.py" as Repository
+participant "AuditService\n/services/audit_service.py" as AuditService
+
+== Device Registration ==
+Admin -> Client : Fill device form (name, type, road_id)
+Client -> API : POST /admin/devices\nAuthorization: Bearer <token>\n{name, device_type, road_id}
+activate API
+
+API -> AuthService : verify_session(token)
+AuthService --> API : User
+
+API -> AuthzService : require_admin()
+activate AuthzService
+AuthzService -> AuthzService : user.role == ADMIN?
+alt Not Admin
+    AuthzService --> API : AuthorizationError
+    API --> Client : 403 Forbidden
+    deactivate AuthzService
+    deactivate API
+else Admin
+    AuthzService --> API : User
+    deactivate AuthzService
+
+    API -> DeviceService : register_device(name, device_type, road_id)
+    activate DeviceService
+
+    DeviceService -> Repository : get_road(road_id)
+    Repository --> DeviceService : Road | None
+    alt Road not found
+        DeviceService --> API : NotFoundError("Road not found")
+        API --> Client : 404 Not Found
+        deactivate DeviceService
+        deactivate API
+    else Road exists
+        DeviceService -> Security : generate_hmac_key()
+        note right: 32 random bytes,\nbase64 encoded
+        Security --> DeviceService : hmac_key
+
+        DeviceService -> DeviceService : Create Device\n- id: uuid4\n- name\n- device_type\n- hmac_key\n- assigned_road: road_id\n- status: ACTIVE\n- created_at: now\n- rotated_at: None
+
+        DeviceService -> Repository : create_device(device)
+        Repository --> DeviceService : Device
+
+        DeviceService -> AuditService : log_event(DEVICE_REGISTERED,\n  actor_id=admin.id,\n  device_id=device.id,\n  road_id=road_id,\n  metadata={device_type, name})
+        AuditService -> Repository : save_audit_event(...)
+        Repository --> AuditService : AuditEvent
+
+        DeviceService --> API : DeviceResponse\n(includes hmac_key - ONLY time shown)
+        API --> Client : 201 Created {device, hmac_key}
+        Client --> Admin : Show device details with HMAC key\n"Save this key - cannot be retrieved again"
+        deactivate DeviceService
+        deactivate API
+    end
+end
+
+== Key Rotation ==
+Admin -> Client : Click "Rotate Key" for device
+Client -> API : POST /admin/devices/{device_id}/rotate\nAuthorization: Bearer <token>
+activate API
+
+API -> AuthService : verify_session(token)
+AuthService --> API : User
+API -> AuthzService : require_admin()
+AuthzService --> API : User
+
+API -> DeviceService : rotate_key(device_id)
+activate DeviceService
+
+DeviceService -> Repository : get_device(device_id)
+Repository --> DeviceService : Device | None
+alt Device not found
+    DeviceService --> API : NotFoundError
+    API --> Client : 404 Not Found
+else Device found
+    alt Device status == REVOKED
+        DeviceService --> API : DeviceError("Cannot rotate revoked device")
+        API --> Client : 400 Bad Request
+    else Device active
+        DeviceService -> Security : generate_hmac_key()
+        Security --> DeviceService : new_hmac_key
+
+        DeviceService -> Repository : rotate_device_key(device_id, new_hmac_key)
+        note right: Updates hmac_key,\nsets rotated_at = now,\nstatus = PENDING_ROTATION
+        Repository --> DeviceService : Device
+
+        DeviceService -> AuditService : log_event(DEVICE_KEY_ROTATED,\n  actor_id=admin.id,\n  device_id=device_id,\n  metadata={previous_rotated_at})
+        AuditService -> Repository : save_audit_event(...)
+        Repository --> AuditService : AuditEvent
+
+        DeviceService --> API : DeviceResponse\n(includes new hmac_key)
+        API --> Client : 200 OK {device, hmac_key}
+        Client --> Admin : Show new HMAC key
+    end
+end
+
+deactivate DeviceService
+deactivate API
+
+== Device Revocation ==
+Admin -> Client : Click "Revoke" for device
+Client -> API : DELETE /admin/devices/{device_id}\nAuthorization: Bearer <token>
+activate API
+
+API -> AuthService : verify_session(token)
+AuthService --> API : User
+API -> AuthzService : require_admin()
+AuthzService --> API : User
+
+API -> DeviceService : revoke_device(device_id)
+activate DeviceService
+
+DeviceService -> Repository : revoke_device(device_id)
+note right: Sets status = REVOKED,\nretains audit record
+Repository --> DeviceService : bool
+
+DeviceService -> AuditService : log_event(DEVICE_REVOKED,\n  actor_id=admin.id,\n  device_id=device_id,\n  severity=HIGH)
+AuditService -> Repository : save_audit_event(...)
+Repository --> AuditService : AuditEvent
+
+DeviceService --> API : bool
+API --> Client : 200 OK {revoked: true}
+Client --> Admin : "Device revoked - cannot submit readings"
+deactivate DeviceService
+deactivate API
+
+== Sensor Reading from Registered Device ==
+participant "Sensor Device" as Sensor
+Sensor -> API : POST /devices/readings\nHeaders: X-Device-ID, X-Timestamp, X-Nonce, X-Signature\nBody: {vehicle_count, avg_speed_kmh, ...}
+activate API
+
+API -> API : Extract device_id from header
+API -> DeviceService : get_device_status(device_id)
+activate DeviceService
+DeviceService -> Repository : get_device(device_id)
+Repository --> DeviceService : Device
+DeviceService --> API : Device
+deactivate DeviceService
+
+alt Device not found
+    API --> Sensor : 401 Unauthorized
+else Device status == REVOKED
+    API -> AuditService : log_security_violation(device_id, road_id, "Revoked device attempted reading")
+    API --> Sensor : 403 Forbidden
+else Device status == ACTIVE or PENDING_ROTATION
+    API -> SecurityPipeline : process_reading(payload, headers)
+    note right: Full 7-stage pipeline\n(see sequence_sensor_reading.puml)
+    SecurityPipeline --> API : PipelineResult
+    API --> Sensor : 200 OK or error
+end
+
+deactivate API
+
+@enduml

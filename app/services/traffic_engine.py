@@ -7,12 +7,11 @@ from validated sensor readings.
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from datetime import datetime
 
 from app.core.config import get_settings
-from app.models.device import Device, DeviceStatus
-from app.models.reading import Reading, ReadingType
+from app.models.device import DeviceStatus
+from app.models.reading import Reading
 from app.repositories.repository import SmartRoadRepository
 
 
@@ -29,9 +28,10 @@ class RoadData:
         data_freshness: Time since the most recent reading (seconds).
         has_data: Whether any recent trusted data exists.
     """
+
     road_id: str
-    latest_readings: Dict[str, Reading]  # device_id -> Reading
-    average_speed: Optional[float]
+    latest_readings: dict[str, Reading]  # device_id -> Reading
+    average_speed: float | None
     total_vehicle_count: int
     data_freshness: float
     has_data: bool
@@ -56,7 +56,6 @@ class TrafficStrategy(ABC):
         Returns:
             Status string: "NORMAL", "CONGESTION_REVIEW", or "NO_DATA".
         """
-        pass
 
 
 class ThresholdStrategy(TrafficStrategy):
@@ -105,7 +104,10 @@ class ThresholdStrategy(TrafficStrategy):
             return "NO_DATA"
 
         # Check speed threshold (only if speed data exists)
-        if road_data.average_speed is not None and road_data.average_speed < self._speed_threshold:
+        if (
+            road_data.average_speed is not None
+            and road_data.average_speed < self._speed_threshold
+        ):
             return "CONGESTION_REVIEW"
 
         # Check vehicle count threshold
@@ -127,7 +129,7 @@ class TrafficEngine:
     def __init__(
         self,
         repository: SmartRoadRepository,
-        strategy: Optional[TrafficStrategy] = None,
+        strategy: TrafficStrategy | None = None,
     ):
         """
         Initialize the traffic engine.
@@ -153,7 +155,7 @@ class TrafficEngine:
         road_data = self._aggregate_road_data(road_id)
         return self._strategy.evaluate(road_data)
 
-    def evaluate_all_roads(self) -> Dict[str, str]:
+    def evaluate_all_roads(self) -> dict[str, str]:
         """
         Evaluate traffic conditions for all roads.
 
@@ -199,8 +201,7 @@ class TrafficEngine:
 
         # Filter: only active, non-revoked devices
         active_devices = [
-            d for d in devices
-            if d.status == DeviceStatus.ACTIVE and not d.is_revoked()
+            d for d in devices if d.status == DeviceStatus.ACTIVE and not d.is_revoked()
         ]
 
         if not active_devices:
@@ -209,7 +210,7 @@ class TrafficEngine:
                 latest_readings={},
                 average_speed=None,
                 total_vehicle_count=0,
-                data_freshness=float('inf'),
+                data_freshness=float("inf"),
                 has_data=False,
             )
 
@@ -239,27 +240,33 @@ class TrafficEngine:
                 latest_readings={},
                 average_speed=None,
                 total_vehicle_count=0,
-                data_freshness=float('inf'),
+                data_freshness=float("inf"),
                 has_data=False,
             )
 
         # Aggregate metrics
         # Average speed: arithmetic mean of speed_sensor readings only
         speed_readings = [
-            r for r in valid_readings.values()
+            r
+            for r in valid_readings.values()
             if r.is_speed_reading() and r.get_average_speed() is not None
         ]
         average_speed = None
         if speed_readings:
-            average_speed = sum(r.get_average_speed() for r in speed_readings) / len(speed_readings)
+            average_speed = sum(r.get_average_speed() for r in speed_readings) / len(
+                speed_readings
+            )
 
         # Vehicle count: sum of camera vehicle_count + speed_sensor speed_vehicle_count
-        total_vehicle_count = sum(r.get_vehicle_count() for r in valid_readings.values())
+        total_vehicle_count = sum(
+            r.get_vehicle_count() for r in valid_readings.values()
+        )
 
         # Determine if we have meaningful data (readings that contribute to metrics)
         # Traffic lights don't contribute speed or vehicle counts
         contributing_readings = [
-            r for r in valid_readings.values()
+            r
+            for r in valid_readings.values()
             if r.is_speed_reading() or r.is_camera_reading()
         ]
         has_meaningful_data = len(contributing_readings) > 0
@@ -269,7 +276,7 @@ class TrafficEngine:
             most_recent = max(r.timestamp for r in contributing_readings)
             data_freshness = (now - most_recent).total_seconds()
         else:
-            data_freshness = float('inf')
+            data_freshness = float("inf")
 
         return RoadData(
             road_id=road_id,
@@ -282,7 +289,7 @@ class TrafficEngine:
 
 
 # Global traffic engine instance
-_traffic_engine: Optional[TrafficEngine] = None
+_traffic_engine: TrafficEngine | None = None
 
 
 def get_traffic_engine(
@@ -306,6 +313,7 @@ def get_traffic_engine(
     if _traffic_engine is None:
         if repository is None:
             from app.core.exceptions import ConfigurationError
+
             raise ConfigurationError("Repository required for first initialization")
         _traffic_engine = TrafficEngine(repository, strategy)
     return _traffic_engine

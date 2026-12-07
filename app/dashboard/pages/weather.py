@@ -2,17 +2,13 @@
 Weather page for Streamlit dashboard.
 """
 
-import streamlit as st
 import httpx
-from datetime import datetime
-from typing import Optional
+import streamlit as st
 
+from app.models.road import Road
+from app.models.user import User
 from app.repositories.repository import SmartRoadRepository
 from app.services.authorization import AuthorizationService
-from app.models.user import User
-from app.models.road import Road
-from app.core.config import get_settings
-
 
 # Road coordinates for weather lookup (example coordinates)
 ROAD_COORDINATES = {
@@ -61,18 +57,24 @@ def render_weather_page(
     if weather_data:
         _render_weather_display(road, coordinates, weather_data)
     else:
-        st.error("Failed to fetch weather data. The weather service may be unavailable.")
+        st.error(
+            "Failed to fetch weather data. The weather service may be unavailable."
+        )
         st.info("Traffic processing continues unaffected - weather is non-critical.")
 
 
-def _get_accessible_roads(user: User, authz_service: AuthorizationService, all_roads: list) -> list:
+def _get_accessible_roads(
+    user: User, authz_service: AuthorizationService, all_roads: list
+) -> list:
     """Get roads accessible to the user."""
     if user.role.value == "admin":
         return all_roads
-    return [road for road in all_roads if authz_service.can_access_road(user, road.road_id)]
+    return [
+        road for road in all_roads if authz_service.can_access_road(user, road.road_id)
+    ]
 
 
-def _fetch_weather(lat: float, lon: float) -> Optional[dict]:
+def _fetch_weather(lat: float, lon: float) -> dict | None:
     """
     Fetch weather data from Open-Meteo API.
 
@@ -97,7 +99,7 @@ def _fetch_weather(lat: float, lon: float) -> Optional[dict]:
             response = client.get(url, params=params)
             response.raise_for_status()
             return response.json()
-    except Exception as e:
+    except (httpx.RequestError, httpx.HTTPStatusError, ValueError) as e:
         st.error(f"Weather API error: {e}")
         return None
 
@@ -138,7 +140,7 @@ def _render_weather_display(road: Road, coordinates: dict, data: dict) -> None:
 
         times = hourly["time"][:24]
         temps = hourly["temperature_2m"][:24]
-        precip = hourly.get("precipitation", [0]*24)[:24]
+        precip = hourly.get("precipitation", [0] * 24)[:24]
 
         fig = px.line(
             x=times,
@@ -159,7 +161,7 @@ def _render_weather_display(road: Road, coordinates: dict, data: dict) -> None:
             st.plotly_chart(fig2, use_container_width=True)
 
 
-def _weather_code_to_condition(code: Optional[int]) -> str:
+def _weather_code_to_condition(code: int | None) -> str:
     """Convert WMO weather code to human-readable condition."""
     if code is None:
         return "Unknown"

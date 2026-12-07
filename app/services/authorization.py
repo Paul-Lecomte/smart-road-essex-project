@@ -4,12 +4,12 @@ Authorization service for SmartRoad.
 Implements central RBAC permission checks for users and devices.
 """
 
-from typing import Optional, Set
 from functools import wraps
+from types import MappingProxyType
 
 from app.core.exceptions import AuthorizationError
-from app.models.user import User, UserRole
 from app.models.device import Device
+from app.models.user import User, UserRole
 from app.repositories.repository import SmartRoadRepository
 
 
@@ -21,69 +21,39 @@ class AuthorizationService:
     The backend (API, services) must call this for every protected operation.
     """
 
-    # Permission definitions
-    PERMISSIONS = {
-        # Road access
-        "view_roads": {
-            UserRole.ADMIN,
-            UserRole.OPERATOR,
-        },
-        "view_readings": {
-            UserRole.ADMIN,
-            UserRole.OPERATOR,
-        },
-        "view_advisories": {
-            UserRole.ADMIN,
-            UserRole.OPERATOR,
-        },
-        # Device management
-        "manage_devices": {
-            UserRole.ADMIN,
-        },
-        "register_device": {
-            UserRole.ADMIN,
-        },
-        "revoke_device": {
-            UserRole.ADMIN,
-        },
-        "rotate_device_key": {
-            UserRole.ADMIN,
-        },
-        # Event/audit access
-        "view_events": {
-            UserRole.ADMIN,
-            UserRole.AUDITOR,
-        },
-        # User management
-        "manage_users": {
-            UserRole.ADMIN,
-        },
-        "create_user": {
-            UserRole.ADMIN,
-        },
-        "delete_user": {
-            UserRole.ADMIN,
-        },
-        # Configuration
-        "manage_config": {
-            UserRole.ADMIN,
-        },
-        # Data operations
-        "export_data": {
-            UserRole.ADMIN,
-        },
-        "delete_data": {
-            UserRole.ADMIN,
-        },
-        "purge_expired_data": {
-            UserRole.ADMIN,
-        },
-    }
+    # Permission definitions (immutable)
+    PERMISSIONS = MappingProxyType(
+        {
+            # Road access
+            "view_roads": frozenset({UserRole.ADMIN, UserRole.OPERATOR}),
+            "view_readings": frozenset({UserRole.ADMIN, UserRole.OPERATOR}),
+            "view_advisories": frozenset({UserRole.ADMIN, UserRole.OPERATOR}),
+            # Device management
+            "manage_devices": frozenset({UserRole.ADMIN}),
+            "register_device": frozenset({UserRole.ADMIN}),
+            "revoke_device": frozenset({UserRole.ADMIN}),
+            "rotate_device_key": frozenset({UserRole.ADMIN}),
+            # Event/audit access
+            "view_events": frozenset({UserRole.ADMIN, UserRole.AUDITOR}),
+            # User management
+            "manage_users": frozenset({UserRole.ADMIN}),
+            "create_user": frozenset({UserRole.ADMIN}),
+            "delete_user": frozenset({UserRole.ADMIN}),
+            # Configuration
+            "manage_config": frozenset({UserRole.ADMIN}),
+            # Data operations
+            "export_data": frozenset({UserRole.ADMIN}),
+            "delete_data": frozenset({UserRole.ADMIN}),
+            "purge_expired_data": frozenset({UserRole.ADMIN}),
+        }
+    )
 
     def __init__(self, repository: SmartRoadRepository):
         self._repository = repository
 
-    def check_permission(self, user: User, permission: str, road_id: Optional[str] = None) -> bool:
+    def check_permission(
+        self, user: User, permission: str, road_id: str | None = None
+    ) -> bool:
         """
         Check if a user has a specific permission.
 
@@ -114,12 +84,11 @@ class AuthorizationService:
             return user.can_access_road(road_id)
 
         # Auditors don't have road-specific access
-        if user.role == UserRole.AUDITOR and road_id:
-            return False
+        return not (user.role == UserRole.AUDITOR and road_id)
 
-        return True
-
-    def require_permission(self, user: User, permission: str, road_id: Optional[str] = None) -> None:
+    def require_permission(
+        self, user: User, permission: str, road_id: str | None = None
+    ) -> None:
         """
         Require a permission, raising AuthorizationError if not granted.
 
@@ -163,11 +132,12 @@ class AuthorizationService:
         """
         if not self.check_device_road_access(device, road_id):
             from app.core.exceptions import AuthorizationError
+
             raise AuthorizationError(
                 f"Device {device.device_id} not authorized for road {road_id}"
             )
 
-    def get_user_accessible_roads(self, user: User) -> Set[str]:
+    def get_user_accessible_roads(self, user: User) -> set[str]:
         """
         Get the set of roads a user can access.
 
@@ -219,26 +189,32 @@ def require_permission(permission: str, road_id_param: str = "road_id"):
         async def get_readings(road_id: str, current_user: User = Depends(get_current_user)):
             ...
     """
+
     def decorator(func):
         @wraps(func)
         async def wrapper(*args, **kwargs):
             # This would need integration with FastAPI dependency injection
             # The actual implementation would extract user from request context
             return await func(*args, **kwargs)
+
         return wrapper
+
     return decorator
 
 
 # Global authorization service instance
-_authz_service: Optional[AuthorizationService] = None
+_authz_service: AuthorizationService | None = None
 
 
-def get_authorization_service(repository: SmartRoadRepository = None) -> AuthorizationService:
+def get_authorization_service(
+    repository: SmartRoadRepository = None,
+) -> AuthorizationService:
     """Get or create the global authorization service instance."""
     global _authz_service
     if _authz_service is None:
         if repository is None:
             from app.core.exceptions import ConfigurationError
+
             raise ConfigurationError("Repository required for first initialization")
         _authz_service = AuthorizationService(repository)
     return _authz_service

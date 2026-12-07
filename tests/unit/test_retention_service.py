@@ -2,14 +2,15 @@
 Unit tests for RetentionService.
 """
 
-import pytest
 from datetime import datetime, timedelta
-from unittest.mock import Mock, MagicMock, patch
+from unittest.mock import Mock, patch
 
-from app.services.retention_service import RetentionService
-from app.models.audit_event import AuditEvent, AuditEventType, AuditEventSeverity
-from app.models.user import User, UserRole, UserStatus
+import pytest
+
 from app.core.exceptions import ConfigurationError
+from app.models.audit_event import AuditEventSeverity, AuditEventType
+from app.models.user import User, UserRole, UserStatus
+from app.services.retention_service import RetentionService
 
 
 class TestRetentionService:
@@ -34,13 +35,15 @@ class TestRetentionService:
     @pytest.fixture
     def retention_service(self, mock_repo, mock_audit_service):
         """Create a RetentionService with mocks."""
-        with patch('app.services.retention_service.get_settings') as mock_settings:
+        with patch("app.services.retention_service.get_settings") as mock_settings:
             mock_settings.return_value.retention_raw_readings_days = 7
             mock_settings.return_value.retention_archived_days = 30
             service = RetentionService(mock_repo, mock_audit_service)
             return service
 
-    def test_run_retention_job_archive_and_delete(self, retention_service, mock_repo, mock_audit_service):
+    def test_run_retention_job_archive_and_delete(
+        self, retention_service, mock_repo, mock_audit_service
+    ):
         """Test running the full retention job."""
         results = retention_service.run_retention_job()
 
@@ -63,7 +66,9 @@ class TestRetentionService:
         # Verify audit events logged
         assert mock_audit_service.log_system_event.call_count == 2
 
-    def test_run_retention_job_archive_error(self, retention_service, mock_repo, mock_audit_service):
+    def test_run_retention_job_archive_error(
+        self, retention_service, mock_repo, mock_audit_service
+    ):
         """Test retention job handles archive error."""
         mock_repo.archive_old_readings.side_effect = Exception("Archive failed")
 
@@ -74,7 +79,9 @@ class TestRetentionService:
         # Delete should still run
         mock_repo.delete_archived_readings.assert_called_once()
 
-    def test_run_retention_job_delete_error(self, retention_service, mock_repo, mock_audit_service):
+    def test_run_retention_job_delete_error(
+        self, retention_service, mock_repo, mock_audit_service
+    ):
         """Test retention job handles delete error."""
         mock_repo.delete_archived_readings.side_effect = Exception("Delete failed")
 
@@ -94,7 +101,9 @@ class TestRetentionService:
         event = mock_audit_service.log_system_event.call_args[1]
         assert event["event_type"] == AuditEventType.DATA_ARCHIVED
 
-    def test_delete_archived_readings(self, retention_service, mock_repo, mock_audit_service):
+    def test_delete_archived_readings(
+        self, retention_service, mock_repo, mock_audit_service
+    ):
         """Test manual delete operation."""
         before_date = datetime.utcnow() - timedelta(days=30)
         count = retention_service.delete_archived_readings(before_date)
@@ -162,7 +171,9 @@ class TestRetentionService:
         with pytest.raises(ValueError, match="Deletion requires explicit confirmation"):
             retention_service.delete_user_data("user_001", confirm=False)
 
-    def test_delete_user_data_success(self, retention_service, mock_repo, mock_audit_service):
+    def test_delete_user_data_success(
+        self, retention_service, mock_repo, mock_audit_service
+    ):
         """Test successful user data deletion."""
         user = User(
             user_id="user_001",
@@ -193,9 +204,13 @@ class TestRetentionService:
 
         assert result is False
 
-    def test_purge_expired_sessions(self, retention_service, mock_repo, mock_audit_service):
+    def test_purge_expired_sessions(
+        self, retention_service, mock_repo, mock_audit_service
+    ):
         """Test purging expired sessions."""
-        with patch('app.services.authentication.get_authentication_service') as mock_get_auth:
+        with patch(
+            "app.services.authentication.get_authentication_service"
+        ) as mock_get_auth:
             mock_auth = Mock()
             mock_auth.cleanup_expired_sessions.return_value = 5
             mock_get_auth.return_value = mock_auth
@@ -214,12 +229,14 @@ class TestGetRetentionService:
 
     def test_get_retention_service_creates_instance(self):
         """Test that get_retention_service creates a new instance."""
-        from app.services.retention_service import get_retention_service, _retention_service
-        from app.repositories.sqlite_repository import SQLiteRepository
-        from app.core.config import get_settings
-
         # Reset global
         import app.services.retention_service as retention_module
+        from app.core.config import get_settings
+        from app.repositories.sqlite_repository import SQLiteRepository
+        from app.services.retention_service import (
+            get_retention_service,
+        )
+
         retention_module._retention_service = None
 
         repo = SQLiteRepository(get_settings().database_url)
@@ -234,10 +251,9 @@ class TestGetRetentionService:
 
     def test_get_retention_service_requires_repo_first(self):
         """Test that get_retention_service requires repository on first call."""
-        from app.services.retention_service import get_retention_service
-        from app.core.exceptions import ConfigurationError
-
         import app.services.retention_service as retention_module
+        from app.services.retention_service import get_retention_service
+
         retention_module._retention_service = None
 
         with pytest.raises(ConfigurationError):

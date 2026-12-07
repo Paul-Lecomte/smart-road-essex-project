@@ -6,10 +6,9 @@ Weather is non-critical - failures do not affect traffic processing.
 """
 
 import time
-import httpx
-from datetime import datetime
-from typing import Optional
 from dataclasses import dataclass
+
+import httpx
 
 from app.core.config import get_settings
 
@@ -17,11 +16,12 @@ from app.core.config import get_settings
 @dataclass
 class WeatherData:
     """Structured weather data."""
-    temperature: Optional[float] = None
-    wind_speed: Optional[float] = None
-    weather_code: Optional[int] = None
+
+    temperature: float | None = None
+    wind_speed: float | None = None
+    weather_code: int | None = None
     condition: str = "Unknown"
-    last_updated: Optional[str] = None
+    last_updated: str | None = None
     hourly_temperatures: list = None
     hourly_times: list = None
     hourly_precipitation: list = None
@@ -76,7 +76,7 @@ class WeatherService:
         # Get coordinates for road
         try:
             lat, lon = self._settings.get_road_coordinates(road_id)
-        except Exception:
+        except (ValueError, KeyError, RuntimeError):
             lat, lon = 51.5074, -0.1278  # Default to London
 
         # Fetch from API
@@ -121,7 +121,7 @@ class WeatherService:
             return WeatherData(condition=f"HTTP Error: {e.response.status_code}")
         except httpx.RequestError as e:
             return WeatherData(condition=f"Connection Error: {str(e)[:50]}")
-        except Exception as e:
+        except (ValueError, KeyError, RuntimeError) as e:
             return WeatherData(condition=f"Error: {str(e)[:50]}")
 
     def _parse_weather_response(self, data: dict) -> WeatherData:
@@ -135,7 +135,9 @@ class WeatherService:
             weather.temperature = current.get("temperature")
             weather.wind_speed = current.get("windspeed")
             weather.weather_code = current.get("weathercode")
-            weather.condition = self._weather_code_to_condition(current.get("weathercode"))
+            weather.condition = self._weather_code_to_condition(
+                current.get("weathercode")
+            )
             weather.last_updated = current.get("time")
 
         if hourly and "time" in hourly:
@@ -145,7 +147,7 @@ class WeatherService:
 
         return weather
 
-    def _get_cached(self, road_id: str) -> Optional[WeatherData]:
+    def _get_cached(self, road_id: str) -> WeatherData | None:
         """Get cached weather data if still valid."""
         if road_id in self._cache:
             data, timestamp = self._cache[road_id]
@@ -153,7 +155,7 @@ class WeatherService:
                 return data
         return None
 
-    def _weather_code_to_condition(self, code: Optional[int]) -> str:
+    def _weather_code_to_condition(self, code: int | None) -> str:
         """Convert WMO weather code to human-readable condition."""
         if code is None:
             return "Unknown"
@@ -197,7 +199,7 @@ class WeatherService:
 
 
 # Global weather service instance
-_weather_service: Optional[WeatherService] = None
+_weather_service: WeatherService | None = None
 
 
 def get_weather_service() -> WeatherService:

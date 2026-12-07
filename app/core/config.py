@@ -5,8 +5,6 @@ Loads and validates application configuration from environment variables.
 """
 
 import os
-from pathlib import Path
-from typing import Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,10 +29,14 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///data/smartroad.db"
 
     # Security - Encryption
-    encryption_key: str = Field(default="", description="Fernet encryption key for readings")
+    encryption_key: str = Field(
+        default="", description="Fernet encryption key for readings"
+    )
 
     # Security - Advisory signing
-    advisory_signing_key: str = Field(default="", description="HMAC key for signing advisories")
+    advisory_signing_key: str = Field(
+        default="", description="HMAC key for signing advisories"
+    )
 
     # Security - Freshness window (seconds)
     reading_freshness_window: int = 300
@@ -65,7 +67,7 @@ class Settings(BaseSettings):
     dashboard_host: str = "0.0.0.0"
     dashboard_port: int = 8501
 
-    def get_device_secret(self, device_id: str) -> Optional[str]:
+    def get_device_secret(self, device_id: str) -> str | None:
         """
         Get the HMAC secret for a specific device.
 
@@ -110,7 +112,9 @@ class Settings(BaseSettings):
             warnings.append("ENCRYPTION_KEY not set - readings will not be encrypted")
 
         if not self.advisory_signing_key:
-            warnings.append("ADVISORY_SIGNING_KEY not set - advisories will not be signed")
+            warnings.append(
+                "ADVISORY_SIGNING_KEY not set - advisories will not be signed"
+            )
 
         if self.app_env == "production" and self.debug:
             warnings.append("DEBUG should be false in production")

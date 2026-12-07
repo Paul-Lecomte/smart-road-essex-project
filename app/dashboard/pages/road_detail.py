@@ -2,17 +2,16 @@
 Road detail page for Streamlit dashboard.
 """
 
-import streamlit as st
-import plotly.express as px
-import plotly.graph_objects as go
-from datetime import datetime, timedelta
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
-from app.repositories.repository import SmartRoadRepository
-from app.services.authorization import AuthorizationService
+import plotly.express as px
+import streamlit as st
+
 from app.models.user import User
-from app.services.traffic_engine import get_traffic_engine
+from app.repositories.repository import SmartRoadRepository
 from app.services.advisory_service import get_advisory_service
+from app.services.authorization import AuthorizationService
+from app.services.traffic_engine import get_traffic_engine
 
 
 def render_road_detail_page(
@@ -68,11 +67,15 @@ def render_road_detail_page(
     _render_historical_charts(road, repo)
 
 
-def _get_accessible_roads(user: User, authz_service: AuthorizationService, all_roads: list) -> list:
+def _get_accessible_roads(
+    user: User, authz_service: AuthorizationService, all_roads: list
+) -> list:
     """Get roads accessible to the user."""
     if user.role.value == "admin":
         return all_roads
-    return [road for road in all_roads if authz_service.can_access_road(user, road.road_id)]
+    return [
+        road for road in all_roads if authz_service.can_access_road(user, road.road_id)
+    ]
 
 
 def _render_current_status(road, status: dict, advisory) -> None:
@@ -92,7 +95,7 @@ def _render_current_status(road, status: dict, advisory) -> None:
         "ERROR": ("⚫", "Error", "gray"),
     }
 
-    icon, label, color = status_config.get(road_status, ("⚪", "Unknown", "gray"))
+    icon, label, _color = status_config.get(road_status, ("⚪", "Unknown", "gray"))
 
     col1, col2, col3 = st.columns(3)
     with col1:
@@ -145,13 +148,15 @@ def _render_sensor_status(road, road_data) -> None:
             col1, col2 = st.columns([3, 1])
 
             with col1:
-                st.write(f"**{device_id}** ({device.device_type.value if device else 'Unknown'})")
+                st.write(
+                    f"**{device_id}** ({device.device_type.value if device else 'Unknown'})"
+                )
                 if device:
                     st.caption(f"Status: {device.status.value}")
 
             with col2:
                 if latest_reading:
-                    age = (datetime.utcnow() - latest_reading.timestamp).total_seconds()
+                    age = (datetime.now(UTC) - latest_reading.timestamp).total_seconds()
                     if age < 300:  # 5 minutes
                         st.success("🟢 Active")
                     elif age < 3600:  # 1 hour
@@ -171,7 +176,9 @@ def _render_sensor_status(road, road_data) -> None:
                 elif reading.reading_type.value == "traffic_light":
                     st.write(f"Signal Phase: {reading.signal_phase}")
                     st.write(f"Fault Status: {reading.fault_status}")
-                st.caption(f"Last reading: {reading.timestamp.strftime('%Y-%m-%d %H:%M:%S')}")
+                st.caption(
+                    f"Last reading: {reading.timestamp.strftime('%Y-%m-%d %H:%M:%S')}"
+                )
 
 
 def _render_latest_readings(road, repo: SmartRoadRepository) -> None:
@@ -187,15 +194,21 @@ def _render_latest_readings(road, repo: SmartRoadRepository) -> None:
     # Format readings for display
     reading_data = []
     for r in readings:
-        reading_data.append({
-            "Time": r.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
-            "Device": r.device_id,
-            "Type": r.reading_type.value,
-            "Vehicle Count": r.vehicle_count if r.vehicle_count is not None else "N/A",
-            "Avg Speed (km/h)": f"{r.average_speed:.1f}" if r.average_speed is not None else "N/A",
-            "Signal Phase": r.signal_phase if r.signal_phase else "N/A",
-            "Fault": r.fault_status if r.fault_status else "N/A",
-        })
+        reading_data.append(
+            {
+                "Time": r.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                "Device": r.device_id,
+                "Type": r.reading_type.value,
+                "Vehicle Count": (
+                    r.vehicle_count if r.vehicle_count is not None else "N/A"
+                ),
+                "Avg Speed (km/h)": (
+                    f"{r.average_speed:.1f}" if r.average_speed is not None else "N/A"
+                ),
+                "Signal Phase": r.signal_phase if r.signal_phase else "N/A",
+                "Fault": r.fault_status if r.fault_status else "N/A",
+            }
+        )
 
     st.dataframe(reading_data, use_container_width=True, hide_index=True)
 
@@ -205,7 +218,7 @@ def _render_historical_charts(road, repo: SmartRoadRepository) -> None:
     st.subheader("Historical Trends")
 
     # Get readings from last 24 hours
-    since = datetime.utcnow() - timedelta(hours=24)
+    since = datetime.now(UTC) - timedelta(hours=24)
     readings = repo.get_road_readings(road.road_id, since=since, limit=500)
 
     if not readings:
@@ -213,8 +226,16 @@ def _render_historical_charts(road, repo: SmartRoadRepository) -> None:
         return
 
     # Separate by reading type
-    speed_readings = [r for r in readings if r.reading_type.value == "speed_sensor" and r.average_speed is not None]
-    camera_readings = [r for r in readings if r.reading_type.value == "camera" and r.vehicle_count is not None]
+    speed_readings = [
+        r
+        for r in readings
+        if r.reading_type.value == "speed_sensor" and r.average_speed is not None
+    ]
+    camera_readings = [
+        r
+        for r in readings
+        if r.reading_type.value == "camera" and r.vehicle_count is not None
+    ]
 
     col1, col2 = st.columns(2)
 
@@ -226,7 +247,12 @@ def _render_historical_charts(road, repo: SmartRoadRepository) -> None:
                 title="Average Speed (Last 24h)",
                 labels={"x": "Time", "y": "Speed (km/h)"},
             )
-            fig.add_hline(y=20, line_dash="dash", line_color="red", annotation_text="Congestion Threshold")
+            fig.add_hline(
+                y=20,
+                line_dash="dash",
+                line_color="red",
+                annotation_text="Congestion Threshold",
+            )
             st.plotly_chart(fig, use_container_width=True)
         else:
             st.info("No speed sensor data available")
@@ -239,7 +265,12 @@ def _render_historical_charts(road, repo: SmartRoadRepository) -> None:
                 title="Vehicle Count (Last 24h)",
                 labels={"x": "Time", "y": "Vehicle Count"},
             )
-            fig.add_hline(y=80, line_dash="dash", line_color="red", annotation_text="Congestion Threshold")
+            fig.add_hline(
+                y=80,
+                line_dash="dash",
+                line_color="red",
+                annotation_text="Congestion Threshold",
+            )
             st.plotly_chart(fig, use_container_width=True)
         else:
             st.info("No camera data available")

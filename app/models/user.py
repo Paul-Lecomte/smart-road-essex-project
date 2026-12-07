@@ -7,7 +7,6 @@ Represents staff accounts with roles and authentication.
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 
 
 class UserRole(str, Enum):
@@ -41,7 +40,7 @@ class User:
     status: UserStatus = UserStatus.ACTIVE
     assigned_roads: frozenset[str] = field(default_factory=frozenset)
     created_at: datetime = field(default_factory=datetime.utcnow)
-    last_login: Optional[datetime] = None
+    last_login: datetime | None = None
     failed_login_attempts: int = 0
 
     def __post_init__(self):
@@ -53,9 +52,9 @@ class User:
         if not self.password_hash:
             raise ValueError("password_hash cannot be empty")
         if not isinstance(self.role, UserRole):
-            raise ValueError(f"Invalid role: {self.role}")
+            raise TypeError(f"Invalid role: {self.role}")
         if not isinstance(self.status, UserStatus):
-            raise ValueError(f"Invalid status: {self.status}")
+            raise TypeError(f"Invalid status: {self.status}")
 
     def can_access_road(self, road_id: str) -> bool:
         """

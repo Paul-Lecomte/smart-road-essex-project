@@ -5,16 +5,15 @@ Handles device registration, revocation, key rotation, and status management.
 """
 
 import secrets
-from datetime import datetime
-from typing import Optional, List
+from datetime import UTC, datetime
 
+from app.core.exceptions import DeviceError
 from app.core.security import get_security_manager
-from app.core.exceptions import DeviceError, AuthorizationError
-from app.models.device import Device, DeviceType, DeviceStatus
-from app.models.user import User, UserRole
+from app.models.audit_event import AuditEvent, AuditEventSeverity, AuditEventType
+from app.models.device import Device, DeviceStatus, DeviceType
+from app.models.user import User
 from app.repositories.repository import SmartRoadRepository
 from app.services.authorization import get_authorization_service
-from app.models.audit_event import AuditEvent, AuditEventType, AuditEventSeverity
 
 
 class DeviceService:
@@ -29,8 +28,14 @@ class DeviceService:
         self._security = get_security_manager()
         self._authz = get_authorization_service(repository)
 
-    def register_device(self, admin_user: User, device_type: DeviceType,
-                       road_id: str, name: str = "", description: str = "") -> Device:
+    def register_device(
+        self,
+        admin_user: User,
+        device_type: DeviceType,
+        road_id: str,
+        name: str = "",
+        description: str = "",
+    ) -> Device:
         """
         Register a new device.
 
@@ -69,7 +74,7 @@ class DeviceService:
             secret_key=secret_key,
             name=name,
             description=description,
-            registered_at=datetime.utcnow(),
+            registered_at=datetime.now(UTC),
         )
 
         # Save to repository
@@ -83,7 +88,7 @@ class DeviceService:
         event = AuditEvent(
             event_id=f"evt_{secrets.token_hex(8)}",
             event_type=AuditEventType.DEVICE_REGISTERED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=admin_user.user_id,
             actor_type="user",
             severity=AuditEventSeverity.INFO,
@@ -133,7 +138,7 @@ class DeviceService:
             event = AuditEvent(
                 event_id=f"evt_{secrets.token_hex(8)}",
                 event_type=AuditEventType.DEVICE_REVOKED,
-                timestamp=datetime.utcnow(),
+                timestamp=datetime.now(UTC),
                 actor_id=admin_user.user_id,
                 actor_type="user",
                 severity=AuditEventSeverity.WARNING,
@@ -176,7 +181,7 @@ class DeviceService:
         event = AuditEvent(
             event_id=f"evt_{secrets.token_hex(8)}",
             event_type=AuditEventType.DEVICE_KEY_ROTATED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=admin_user.user_id,
             actor_type="user",
             severity=AuditEventSeverity.INFO,
@@ -188,8 +193,9 @@ class DeviceService:
 
         return updated_device
 
-    def change_device_status(self, admin_user: User, device_id: str,
-                            new_status: DeviceStatus) -> Device:
+    def change_device_status(
+        self, admin_user: User, device_id: str, new_status: DeviceStatus
+    ) -> Device:
         """
         Change a device's status.
 
@@ -215,22 +221,26 @@ class DeviceService:
         self._repository.update_device(updated_device)
 
         # Record audit event
-        event = AuditEvent(
-            event_id=f"evt_{secrets.token_hex(8)}",
-            event_type=AuditEventType.DEVICE_STATUS_CHANGED,
-            timestamp=datetime.utcnow(),
-            actor_id=admin_user.user_id,
-            actor_type="user",
-            severity=AuditEventSeverity.INFO,
-            description=f"Device {device_id} status changed to {new_status.value}",
-            road_id=device.road_id,
-            device_id=device_id,
-        ).with_metadata("old_status", device.status.value).with_metadata("new_status", new_status.value)
+        event = (
+            AuditEvent(
+                event_id=f"evt_{secrets.token_hex(8)}",
+                event_type=AuditEventType.DEVICE_STATUS_CHANGED,
+                timestamp=datetime.now(UTC),
+                actor_id=admin_user.user_id,
+                actor_type="user",
+                severity=AuditEventSeverity.INFO,
+                description=f"Device {device_id} status changed to {new_status.value}",
+                road_id=device.road_id,
+                device_id=device_id,
+            )
+            .with_metadata("old_status", device.status.value)
+            .with_metadata("new_status", new_status.value)
+        )
         self._repository.add_event(event)
 
         return updated_device
 
-    def get_device(self, device_id: str, include_secret: bool = False) -> Optional[Device]:
+    def get_device(self, device_id: str, include_secret: bool = False) -> Device | None:
         """
         Get a device by ID.
 
@@ -259,7 +269,7 @@ class DeviceService:
             )
         return device
 
-    def list_devices(self, road_id: Optional[str] = None) -> List[Device]:
+    def list_devices(self, road_id: str | None = None) -> list[Device]:
         """
         List devices, optionally filtered by road.
 
@@ -292,14 +302,14 @@ class DeviceService:
             for d in devices
         ]
 
-    def get_devices_for_road(self, road_id: str) -> List[Device]:
+    def get_devices_for_road(self, road_id: str) -> list[Device]:
         """Get active devices for a road (for traffic engine)."""
         devices = self._repository.get_devices_by_road(road_id)
         return [d for d in devices if d.can_submit_readings()]
 
 
 # Global device service instance
-_device_service: Optional[DeviceService] = None
+_device_service: DeviceService | None = None
 
 
 def get_device_service(repository: SmartRoadRepository = None) -> DeviceService:
@@ -308,6 +318,7 @@ def get_device_service(repository: SmartRoadRepository = None) -> DeviceService:
     if _device_service is None:
         if repository is None:
             from app.core.exceptions import ConfigurationError
+
             raise ConfigurationError("Repository required for first initialization")
         _device_service = DeviceService(repository)
     return _device_service

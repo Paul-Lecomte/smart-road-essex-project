@@ -11,36 +11,36 @@ Implements the 7-stage sensor-to-service security pipeline:
 7. Processing and audit
 """
 
-import time
 import secrets
-from datetime import datetime
-from typing import Optional, Dict, Any, Tuple
+import time
 from dataclasses import dataclass
-
-from pydantic import BaseModel, Field, field_validator, model_validator
+from datetime import datetime
 from typing import Literal
 
-from app.core.security import get_security_manager
+from pydantic import BaseModel, Field
+
 from app.core.config import get_settings
 from app.core.exceptions import (
     AuthenticationError,
     AuthorizationError,
     DeviceError,
-    SignatureError,
-    ReplayAttackError,
     FreshnessError,
-    ValidationError,
-    RateLimitError,
     PayloadTooLargeError,
+    RateLimitError,
+    ReplayAttackError,
+    SignatureError,
+    ValidationError,
 )
-from app.models.device import Device, DeviceStatus, DeviceType
+from app.core.security import get_security_manager
+from app.models.audit_event import AuditEvent, AuditEventSeverity, AuditEventType
+from app.models.device import Device, DeviceType
 from app.models.reading import Reading, ReadingType
-from app.models.audit_event import AuditEvent, AuditEventType, AuditEventSeverity
 from app.repositories.repository import SmartRoadRepository
 
 
 class CameraReadingPayload(BaseModel):
     """Payload schema for camera readings."""
+
     reading_id: str = Field(..., min_length=1, max_length=64)
     device_id: str = Field(..., min_length=1, max_length=64)
     road_id: str = Field(..., min_length=1, max_length=32)
@@ -52,6 +52,7 @@ class CameraReadingPayload(BaseModel):
 
 class SpeedSensorReadingPayload(BaseModel):
     """Payload schema for speed sensor readings."""
+
     reading_id: str = Field(..., min_length=1, max_length=64)
     device_id: str = Field(..., min_length=1, max_length=64)
     road_id: str = Field(..., min_length=1, max_length=32)
@@ -64,6 +65,7 @@ class SpeedSensorReadingPayload(BaseModel):
 
 class TrafficLightReadingPayload(BaseModel):
     """Payload schema for traffic light readings."""
+
     reading_id: str = Field(..., min_length=1, max_length=64)
     device_id: str = Field(..., min_length=1, max_length=64)
     road_id: str = Field(..., min_length=1, max_length=32)
@@ -75,17 +77,20 @@ class TrafficLightReadingPayload(BaseModel):
 
 
 # Union type for all reading payloads
-ReadingPayload = CameraReadingPayload | SpeedSensorReadingPayload | TrafficLightReadingPayload
+ReadingPayload = (
+    CameraReadingPayload | SpeedSensorReadingPayload | TrafficLightReadingPayload
+)
 
 
 @dataclass
 class PipelineResult:
     """Result of the security pipeline processing."""
+
     success: bool
-    reading: Optional[Reading] = None
-    error_code: Optional[str] = None
-    error_message: Optional[str] = None
-    audit_event: Optional[AuditEvent] = None
+    reading: Reading | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    audit_event: AuditEvent | None = None
 
 
 class SecurityPipelineService:
@@ -102,7 +107,9 @@ class SecurityPipelineService:
         self._settings = get_settings()
 
         # Rate limiting state (in production, use Redis)
-        self._request_counts: Dict[str, Tuple[int, float]] = {}  # device_id -> (count, window_start)
+        self._request_counts: dict[str, tuple[int, float]] = (
+            {}
+        )  # device_id -> (count, window_start)
         self._rate_limit_window = 60  # 1 minute
         self._rate_limit_max = 60  # max requests per window
 
@@ -148,7 +155,9 @@ class SecurityPipelineService:
             self._stage5_hmac_verification(device, payload, signature)
 
             # Stage 6: Payload validation
-            reading = self._stage6_payload_validation(device, payload, timestamp, nonce, signature)
+            reading = self._stage6_payload_validation(
+                device, payload, timestamp, nonce, signature
+            )
 
             # Stage 7: Processing and audit
             audit_event = self._stage7_processing_and_audit(device, reading, payload)
@@ -204,7 +213,9 @@ class SecurityPipelineService:
 
         # Validate content type
         if content_type != "application/json":
-            raise ValidationError(f"Invalid content type: {content_type}. Expected application/json")
+            raise ValidationError(
+                f"Invalid content type: {content_type}. Expected application/json"
+            )
 
         # Note: Rate limiting by device_id requires device_id from payload
         # which we can't get until after signature verification (chicken-egg)
@@ -233,7 +244,9 @@ class SecurityPipelineService:
 
     # ==================== STAGE 2: Device Authentication ====================
 
-    def _stage2_device_authentication(self, payload: bytes, device_id: Optional[str]) -> Device:
+    def _stage2_device_authentication(
+        self, payload: bytes, device_id: str | None
+    ) -> Device:
         """
         Stage 2: Device authentication.
 
@@ -245,10 +258,11 @@ class SecurityPipelineService:
         # Parse device_id from payload for lookup
         # We need to extract it without full validation first
         import json
+
         try:
             payload_dict = json.loads(payload.decode())
             device_id = payload_dict.get("device_id")
-        except Exception:
+        except (ValueError, KeyError, RuntimeError):
             raise AuthenticationError("Invalid payload format")
 
         if not device_id:
@@ -259,7 +273,9 @@ class SecurityPipelineService:
             raise AuthenticationError("Device not registered")
 
         if not device.can_submit_readings():
-            raise AuthenticationError(f"Device not authorized to submit readings (status: {device.status.value})")
+            raise AuthenticationError(
+                f"Device not authorized to submit readings (status: {device.status.value})"
+            )
 
         return device
 
@@ -274,10 +290,11 @@ class SecurityPipelineService:
         - Uses trusted server-side device data, not client-supplied road_id
         """
         import json
+
         try:
             payload_dict = json.loads(payload.decode())
             payload_road_id = payload_dict.get("road_id")
-        except Exception:
+        except (ValueError, KeyError, RuntimeError):
             raise ValidationError("Invalid payload format for road authorization")
 
         if not payload_road_id:
@@ -299,7 +316,9 @@ class SecurityPipelineService:
 
     # ==================== STAGE 4: Timestamp and Nonce Checks ====================
 
-    def _stage4_timestamp_nonce_checks(self, device_id: str, timestamp: float, nonce: str) -> None:
+    def _stage4_timestamp_nonce_checks(
+        self, device_id: str, timestamp: float, nonce: str
+    ) -> None:
         """
         Stage 4: Timestamp freshness and nonce replay protection.
 
@@ -322,7 +341,9 @@ class SecurityPipelineService:
 
     # ==================== STAGE 5: HMAC-SHA256 Verification ====================
 
-    def _stage5_hmac_verification(self, device: Device, payload: bytes, signature: str) -> None:
+    def _stage5_hmac_verification(
+        self, device: Device, payload: bytes, signature: str
+    ) -> None:
         """
         Stage 5: HMAC-SHA256 signature verification.
 
@@ -338,7 +359,12 @@ class SecurityPipelineService:
     # ==================== STAGE 6: Payload Validation ====================
 
     def _stage6_payload_validation(
-        self, device: Device, payload: bytes, timestamp: float, nonce: str, signature: str
+        self,
+        device: Device,
+        payload: bytes,
+        timestamp: float,
+        nonce: str,
+        signature: str,
     ) -> Reading:
         """
         Stage 6: Payload schema and content validation.
@@ -352,7 +378,7 @@ class SecurityPipelineService:
         - Unexpected fields (handled by Pydantic)
         """
         import json
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         try:
             payload_dict = json.loads(payload.decode())
@@ -367,16 +393,25 @@ class SecurityPipelineService:
         # Parse and validate based on device type
         try:
             if device.device_type == DeviceType.CAMERA:
-                validated = self._validate_camera_payload(payload_dict, device, timestamp, nonce)
+                validated = self._validate_camera_payload(
+                    payload_dict, device, timestamp, nonce
+                )
             elif device.device_type == DeviceType.SPEED_SENSOR:
-                validated = self._validate_speed_sensor_payload(payload_dict, device, timestamp, nonce)
+                validated = self._validate_speed_sensor_payload(
+                    payload_dict, device, timestamp, nonce
+                )
             elif device.device_type == DeviceType.TRAFFIC_LIGHT:
-                validated = self._validate_traffic_light_payload(payload_dict, device, timestamp, nonce)
+                validated = self._validate_traffic_light_payload(
+                    payload_dict, device, timestamp, nonce
+                )
             else:
                 raise ValidationError(f"Unknown device type: {device.device_type}")
-        except Exception as e:
+        except (ValueError, KeyError, RuntimeError) as e:
             # Catch Pydantic validation errors and convert to our ValidationError
-            if "pydantic" in type(e).__module__ or "ValidationError" in type(e).__name__:
+            if (
+                "pydantic" in type(e).__module__
+                or "ValidationError" in type(e).__name__
+            ):
                 raise ValidationError(f"Payload validation failed: {e}")
             raise
 
@@ -385,7 +420,7 @@ class SecurityPipelineService:
             reading_id=validated.reading_id,
             device_id=device.device_id,
             road_id=device.road_id,
-            timestamp=datetime.fromisoformat(validated.timestamp.replace("Z", "+00:00")),
+            timestamp=datetime.fromisoformat(validated.timestamp),
             reading_type=ReadingType(validated.reading_type),
             vehicle_count=getattr(validated, "vehicle_count", None),
             average_speed=getattr(validated, "average_speed", None),
@@ -403,11 +438,15 @@ class SecurityPipelineService:
         """Validate camera reading payload."""
         # Verify device_id matches
         if payload_dict.get("device_id") != device.device_id:
-            raise ValidationError("Payload device_id does not match authenticated device")
+            raise ValidationError(
+                "Payload device_id does not match authenticated device"
+            )
 
         # Verify road_id matches
         if payload_dict.get("road_id") != device.road_id:
-            raise ValidationError("Payload road_id does not match device's assigned road")
+            raise ValidationError(
+                "Payload road_id does not match device's assigned road"
+            )
 
         # Verify nonce matches
         if payload_dict.get("nonce") != nonce:
@@ -417,10 +456,12 @@ class SecurityPipelineService:
         payload_ts = payload_dict.get("timestamp")
         if payload_ts:
             try:
-                payload_dt = datetime.fromisoformat(payload_ts.replace("Z", "+00:00"))
+                payload_dt = datetime.fromisoformat(payload_ts)
                 payload_timestamp = payload_dt.timestamp()
                 if abs(payload_timestamp - timestamp) > 1:
-                    raise ValidationError("Payload timestamp does not match header timestamp")
+                    raise ValidationError(
+                        "Payload timestamp does not match header timestamp"
+                    )
             except ValueError:
                 raise ValidationError("Invalid timestamp format in payload")
 
@@ -432,10 +473,14 @@ class SecurityPipelineService:
     ) -> SpeedSensorReadingPayload:
         """Validate speed sensor reading payload."""
         if payload_dict.get("device_id") != device.device_id:
-            raise ValidationError("Payload device_id does not match authenticated device")
+            raise ValidationError(
+                "Payload device_id does not match authenticated device"
+            )
 
         if payload_dict.get("road_id") != device.road_id:
-            raise ValidationError("Payload road_id does not match device's assigned road")
+            raise ValidationError(
+                "Payload road_id does not match device's assigned road"
+            )
 
         if payload_dict.get("nonce") != nonce:
             raise ValidationError("Payload nonce does not match header nonce")
@@ -443,10 +488,12 @@ class SecurityPipelineService:
         payload_ts = payload_dict.get("timestamp")
         if payload_ts:
             try:
-                payload_dt = datetime.fromisoformat(payload_ts.replace("Z", "+00:00"))
+                payload_dt = datetime.fromisoformat(payload_ts)
                 payload_timestamp = payload_dt.timestamp()
                 if abs(payload_timestamp - timestamp) > 1:
-                    raise ValidationError("Payload timestamp does not match header timestamp")
+                    raise ValidationError(
+                        "Payload timestamp does not match header timestamp"
+                    )
             except ValueError:
                 raise ValidationError("Invalid timestamp format in payload")
 
@@ -457,10 +504,14 @@ class SecurityPipelineService:
     ) -> TrafficLightReadingPayload:
         """Validate traffic light reading payload."""
         if payload_dict.get("device_id") != device.device_id:
-            raise ValidationError("Payload device_id does not match authenticated device")
+            raise ValidationError(
+                "Payload device_id does not match authenticated device"
+            )
 
         if payload_dict.get("road_id") != device.road_id:
-            raise ValidationError("Payload road_id does not match device's assigned road")
+            raise ValidationError(
+                "Payload road_id does not match device's assigned road"
+            )
 
         if payload_dict.get("nonce") != nonce:
             raise ValidationError("Payload nonce does not match header nonce")
@@ -468,10 +519,12 @@ class SecurityPipelineService:
         payload_ts = payload_dict.get("timestamp")
         if payload_ts:
             try:
-                payload_dt = datetime.fromisoformat(payload_ts.replace("Z", "+00:00"))
+                payload_dt = datetime.fromisoformat(payload_ts)
                 payload_timestamp = payload_dt.timestamp()
                 if abs(payload_timestamp - timestamp) > 1:
-                    raise ValidationError("Payload timestamp does not match header timestamp")
+                    raise ValidationError(
+                        "Payload timestamp does not match header timestamp"
+                    )
             except ValueError:
                 raise ValidationError("Invalid timestamp format in payload")
 
@@ -496,6 +549,7 @@ class SecurityPipelineService:
         """
         # Encrypt reading
         import json
+
         reading_data = {
             "reading_id": reading.reading_id,
             "device_id": reading.device_id,
@@ -517,6 +571,7 @@ class SecurityPipelineService:
 
         # Update device last_seen
         from datetime import datetime
+
         updated_device = device.with_last_seen(datetime.now())
         self._repository.update_device(updated_device)
 
@@ -539,7 +594,7 @@ class SecurityPipelineService:
     def _create_rejection_audit_event(
         self,
         device_id: str,
-        road_id: Optional[str],
+        road_id: str | None,
         error_type: str,
         error_message: str,
     ) -> AuditEvent:
@@ -564,32 +619,39 @@ class SecurityPipelineService:
             "AuthorizationError": AuditEventSeverity.WARNING,
         }
 
-        event = AuditEvent(
-            event_id=f"evt_{secrets.token_hex(8)}",
-            event_type=type_map.get(error_type, AuditEventType.READING_REJECTED),
-            timestamp=datetime.now(),
-            actor_id=device_id,
-            actor_type="device",
-            severity=severity_map.get(error_type, AuditEventSeverity.WARNING),
-            description=f"Reading rejected: {error_message}",
-            road_id=road_id,
-            device_id=device_id,
-        ).with_metadata("error_type", error_type).with_metadata("error_message", error_message)
+        event = (
+            AuditEvent(
+                event_id=f"evt_{secrets.token_hex(8)}",
+                event_type=type_map.get(error_type, AuditEventType.READING_REJECTED),
+                timestamp=datetime.now(),
+                actor_id=device_id,
+                actor_type="device",
+                severity=severity_map.get(error_type, AuditEventSeverity.WARNING),
+                description=f"Reading rejected: {error_message}",
+                road_id=road_id,
+                device_id=device_id,
+            )
+            .with_metadata("error_type", error_type)
+            .with_metadata("error_message", error_message)
+        )
 
         self._repository.add_event(event)
         return event
 
 
 # Global security pipeline instance
-_pipeline_service: Optional[SecurityPipelineService] = None
+_pipeline_service: SecurityPipelineService | None = None
 
 
-def get_security_pipeline(repository: SmartRoadRepository = None) -> SecurityPipelineService:
+def get_security_pipeline(
+    repository: SmartRoadRepository = None,
+) -> SecurityPipelineService:
     """Get or create the global security pipeline service instance."""
     global _pipeline_service
     if _pipeline_service is None:
         if repository is None:
             from app.core.exceptions import ConfigurationError
+
             raise ConfigurationError("Repository required for first initialization")
         _pipeline_service = SecurityPipelineService(repository)
     return _pipeline_service

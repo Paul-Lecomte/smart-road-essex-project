@@ -5,9 +5,8 @@ Represents registered sensor devices with types, road assignments, and credentia
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Optional
 
 
 class DeviceType(str, Enum):
@@ -43,8 +42,8 @@ class Device:
     name: str = ""
     description: str = ""
     registered_at: datetime = field(default_factory=datetime.utcnow)
-    last_seen: Optional[datetime] = None
-    key_rotated_at: Optional[datetime] = None
+    last_seen: datetime | None = None
+    key_rotated_at: datetime | None = None
     metadata: frozenset[tuple[str, str]] = field(default_factory=frozenset)
 
     def __post_init__(self):
@@ -52,11 +51,11 @@ class Device:
         if not self.device_id:
             raise ValueError("device_id cannot be empty")
         if not isinstance(self.device_type, DeviceType):
-            raise ValueError(f"Invalid device type: {self.device_type}")
+            raise TypeError(f"Invalid device type: {self.device_type}")
         if not self.road_id:
             raise ValueError("road_id cannot be empty")
         if not isinstance(self.status, DeviceStatus):
-            raise ValueError(f"Invalid status: {self.status}")
+            raise TypeError(f"Invalid status: {self.status}")
 
     def is_active(self) -> bool:
         """Check if device is active and can submit readings."""
@@ -98,7 +97,7 @@ class Device:
             description=self.description,
             registered_at=self.registered_at,
             last_seen=self.last_seen,
-            key_rotated_at=datetime.utcnow(),
+            key_rotated_at=datetime.now(UTC),
             metadata=self.metadata,
         )
 
@@ -157,9 +156,13 @@ class Device:
             "status": self.status.value,
             "name": self.name,
             "description": self.description,
-            "registered_at": self.registered_at.isoformat() if self.registered_at else None,
+            "registered_at": (
+                self.registered_at.isoformat() if self.registered_at else None
+            ),
             "last_seen": self.last_seen.isoformat() if self.last_seen else None,
-            "key_rotated_at": self.key_rotated_at.isoformat() if self.key_rotated_at else None,
+            "key_rotated_at": (
+                self.key_rotated_at.isoformat() if self.key_rotated_at else None
+            ),
             "metadata": dict(self.metadata),
         }
         if include_secret:

@@ -1,0 +1,624 @@
+@startuml
+!define TABLE_CLASS class
+!define ABSTRACT_CLASS abstract class
+!define INTERFACE interface
+!define ENUM enum
+!define DATATYPE datatype
+
+' ============================================================
+' SmartRoad Secure Traffic Advisory Dashboard - Class Diagram
+' ============================================================
+' Domain models, services, repositories, API, dashboard, CLI
+' Relationships: composition, aggregation, dependency, realization
+' ============================================================
+
+package "Domain Models" {
+    TABLE_CLASS User {
+        + id: str
+        + username: str
+        + password_hash: str
+        + role: UserRole
+        + assigned_roads: frozenset[str]
+        + created_at: datetime
+        + is_active: bool
+        + verify_password(password: str) -> bool
+    }
+
+    TABLE_CLASS Device {
+        + id: str
+        + name: str
+        + device_type: DeviceType
+        + hmac_key: str
+        + assigned_road: str
+        + status: DeviceStatus
+        + created_at: datetime
+        + rotated_at: Optional[datetime]
+        + verify_hmac(payload: bytes, signature: str) -> bool
+    }
+
+    TABLE_CLASS Road {
+        + id: str
+        + name: str
+        + description: str
+        + latitude: float
+        + longitude: float
+        + speed_limit: int
+    }
+
+    TABLE_CLASS Reading {
+        + id: str
+        + device_id: str
+        + road_id: str
+        + timestamp: datetime
+        + nonce: str
+        + vehicle_count: int
+        + avg_speed_kmh: float
+        + occupancy_pct: Optional[float]
+        + phase: Optional[str]
+        + queue_length: Optional[int]
+        + encrypted_payload: bytes
+        + received_at: datetime
+    }
+
+    TABLE_CLASS Advisory {
+        + id: str
+        + road_id: str
+        + status: AdvisoryStatus
+        + message: str
+        + severity: AdvisorySeverity
+        + source_reading_ids: tuple[str, ...]
+        + hmac_signature: str
+        + expires_at: datetime
+        + created_at: datetime
+        + verify_signature(key: bytes) -> bool
+        + is_expired() -> bool
+    }
+
+    TABLE_CLASS AuditEvent {
+        + id: str
+        + event_type: AuditEventType
+        + severity: AuditSeverity
+        + actor_id: Optional[str]
+        + actor_type: ActorType
+        + road_id: Optional[str]
+        + device_id: Optional[str]
+        + description: str
+        + metadata: dict
+        + timestamp: datetime
+        + ip_address: Optional[str]
+        + user_agent: Optional[str]
+    }
+}
+
+package "Enums" {
+    ENUM UserRole {
+        ADMIN
+        OPERATOR
+        AUDITOR
+    }
+
+    ENUM DeviceType {
+        CAMERA
+        SPEED_SENSOR
+        TRAFFIC_LIGHT
+    }
+
+    ENUM DeviceStatus {
+        ACTIVE
+        REVOKED
+        PENDING_ROTATION
+    }
+
+    ENUM AdvisoryStatus {
+        ACTIVE
+        EXPIRED
+        SUPERSEDED
+    }
+
+    ENUM AdvisorySeverity {
+        INFO
+        WARNING
+        CRITICAL
+    }
+
+    ENUM AuditEventType {
+        DEVICE_READING_RECEIVED
+        DEVICE_READING_REJECTED
+        ADVISORY_GENERATED
+        ADVISORY_EXPIRED
+        USER_LOGIN
+        USER_LOGOUT
+        USER_LOGIN_FAILED
+        DEVICE_REGISTERED
+        DEVICE_REVOKED
+        DEVICE_KEY_ROTATED
+        USER_CREATED
+        USER_DELETED
+        DATA_EXPORTED
+        DATA_DELETED
+        RETENTION_ARCHIVED
+        RETENTION_DELETED
+        CONFIG_CHANGED
+        SECURITY_VIOLATION
+    }
+
+    ENUM AuditSeverity {
+        LOW
+        MEDIUM
+        HIGH
+        CRITICAL
+    }
+
+    ENUM ActorType {
+        USER
+        DEVICE
+        SYSTEM
+    }
+}
+
+package "Core" {
+    TABLE_CLASS Config {
+        + master_key: bytes
+        + device_hmac_key: bytes
+        + session_secret: str
+        + database_url: str
+        + api_host: str
+        + api_port: int
+        + dashboard_host: str
+        + dashboard_port: int
+        + weather_api_url: str
+        + weather_cache_ttl: int
+        + reading_retention_days: int
+        + advisory_retention_days: int
+        + audit_retention_days: int
+        + max_request_size: int
+        + rate_limit_requests: int
+        + rate_limit_window: int
+    }
+
+    TABLE_CLASS SecurityManager {
+        - master_key: bytes
+        - device_hmac_key: bytes
+        - session_secret: str
+        + encrypt_reading(payload: dict) -> bytes
+        + decrypt_reading(encrypted: bytes) -> dict
+        + sign_payload(payload: bytes) -> str
+        + verify_signature(payload: bytes, signature: str) -> bool
+        + hash_password(password: str) -> str
+        + verify_password(password: str, hash: str) -> bool
+        + generate_nonce() -> str
+        + check_nonce(nonce: str) -> bool
+        + create_session_token(user_id: str) -> str
+        + verify_session_token(token: str) -> Optional[str]
+    }
+
+    TABLE_CLASS SmartRoadException {
+        + message: str
+        + code: str
+    }
+
+    TABLE_CLASS AuthenticationError --|> SmartRoadException
+    TABLE_CLASS AuthorizationError --|> SmartRoadException
+    TABLE_CLASS ValidationError --|> SmartRoadException
+    TABLE_CLASS DeviceError --|> SmartRoadException
+    TABLE_CLASS NotFoundError --|> SmartRoadException
+    TABLE_CLASS RateLimitError --|> SmartRoadException
+}
+
+package "Repositories" {
+    INTERFACE SmartRoadRepository {
+        + get_user(username: str) -> Optional[User]
+        + create_user(user: User) -> User
+        + update_user(user: User) -> User
+        + delete_user(user_id: str) -> bool
+        + list_users() -> list[User]
+        + get_device(device_id: str) -> Optional[Device]
+        + create_device(device: Device) -> Device
+        + update_device(device: Device) -> Device
+        + revoke_device(device_id: str) -> bool
+        + rotate_device_key(device_id: str, new_hmac_key: str) -> Device
+        + list_devices(road_id: Optional[str]) -> list[Device]
+        + get_road(road_id: str) -> Optional[Road]
+        + create_road(road: Road) -> Road
+        + list_roads() -> list[Road]
+        + save_reading(reading: Reading) -> Reading
+        + get_readings(road_id: str, since: datetime, until: datetime) -> list[Reading]
+        + get_latest_readings(road_id: str, limit: int) -> list[Reading]
+        + save_advisory(advisory: Advisory) -> Advisory
+        + get_latest_advisory(road_id: str) -> Optional[Advisory]
+        + get_advisories(road_id: str, since: datetime) -> list[Advisory]
+        + save_audit_event(event: AuditEvent) -> AuditEvent
+        + get_audit_events(filters: dict, page: int, page_size: int) -> tuple[list[AuditEvent], int]
+        + check_nonce(nonce: str) -> bool
+        + store_nonce(nonce: str, expiry: datetime) -> None
+        + is_device_revoked(device_id: str) -> bool
+        + get_retention_state() -> RetentionState
+        + update_retention_state(state: RetentionState) -> None
+        + get_stats() -> dict
+    }
+
+    TABLE_CLASS RetentionState {
+        + last_archive_run: Optional[datetime]
+        + last_delete_run: Optional[datetime]
+        + archived_readings_count: int
+        + deleted_readings_count: int
+    }
+
+    TABLE_CLASS SQLiteRepository ..|> SmartRoadRepository : implements
+    SQLiteRepository : + db_path: str
+    SQLiteRepository : + engine: Engine
+    SQLiteRepository : + session_factory: sessionmaker
+    SQLiteRepository : + init_db() -> None
+    SQLiteRepository : + _create_tables() -> None
+}
+
+package "Services" {
+    TABLE_CLASS AuthenticationService {
+        + repository: SmartRoadRepository
+        + security: SecurityManager
+        + authenticate(username: str, password: str) -> tuple[User, str]
+        + verify_session(token: str) -> Optional[User]
+        + logout(token: str) -> bool
+        + create_user(username: str, password: str, role: UserRole, roads: frozenset[str]) -> User
+        + change_password(user_id: str, old: str, new: str) -> bool
+    }
+
+    TABLE_CLASS AuthorizationService {
+        + repository: SmartRoadRepository
+        + can_access_road(user: User, road_id: str) -> bool
+        + can_manage_devices(user: User) -> bool
+        + can_view_audit(user: User) -> bool
+        + can_manage_users(user: User) -> bool
+        + can_export_data(user: User) -> bool
+        + can_delete_data(user: User) -> bool
+        + get_permissions(user: User) -> Permissions
+    }
+
+    TABLE_CLASS DeviceService {
+        + repository: SmartRoadRepository
+        + security: SecurityManager
+        + register_device(name: str, device_type: DeviceType, road_id: str) -> Device
+        + revoke_device(device_id: str) -> bool
+        + rotate_key(device_id: str) -> Device
+        + get_device_status(device_id: str) -> DeviceStatus
+        + list_devices(road_id: Optional[str]) -> list[Device]
+    }
+
+    TABLE_CLASS SecurityPipeline {
+        + repository: SmartRoadRepository
+        + security: SecurityManager
+        + process_reading(payload: dict, headers: dict) -> PipelineResult
+        - stage1_transport(headers: dict) -> bool
+        - stage2_device_auth(device_id: str, headers: dict) -> bool
+        - stage3_road_auth(device_id: str, road_id: str) -> bool
+        - stage4_freshness_nonce(timestamp: datetime, nonce: str) -> bool
+        - stage5_hmac_verification(device_id: str, payload: bytes, signature: str) -> bool
+        - stage6_payload_validation(payload: dict) -> bool
+        - stage7_process_audit(reading: Reading) -> PipelineResult
+    }
+
+    TABLE_CLASS PipelineResult {
+        + success: bool
+        + reading: Optional[Reading]
+        + error_code: Optional[str]
+        + error_message: Optional[str]
+    }
+
+    TABLE_CLASS TrafficEngine {
+        + repository: SmartRoadRepository
+        + strategy: TrafficStrategy
+        + evaluate(road_id: str) -> TrafficAssessment
+        + _aggregate_readings(readings: list[Reading]) -> AggregatedData
+    }
+
+    INTERFACE TrafficStrategy {
+        + assess(aggregated: AggregatedData) -> TrafficAssessment
+    }
+
+    TABLE_CLASS ThresholdStrategy ..|> TrafficStrategy : implements
+    ThresholdStrategy : + speed_threshold_kmh: float = 20.0
+    ThresholdStrategy : + vehicle_count_threshold: int = 80
+    ThresholdStrategy : + assess(aggregated: AggregatedData) -> TrafficAssessment
+
+    TABLE_CLASS AggregatedData {
+        + road_id: str
+        + avg_speed_kmh: float
+        + total_vehicles: int
+        + reading_count: int
+        + sensor_ids: set[str]
+        + timestamp: datetime
+    }
+
+    TABLE_CLASS TrafficAssessment {
+        + road_id: str
+        + status: AdvisoryStatus
+        + severity: AdvisorySeverity
+        + message: str
+        + avg_speed_kmh: float
+        + total_vehicles: int
+        + triggered_by: str
+        + source_reading_ids: tuple[str, ...]
+        + timestamp: datetime
+    }
+
+    TABLE_CLASS AdvisoryService {
+        + repository: SmartRoadRepository
+        + security: SecurityManager
+        + traffic_engine: TrafficEngine
+        + generate_advisory(road_id: str) -> Advisory
+        + sign_advisory(advisory: Advisory) -> Advisory
+        + verify_advisory(advisory: Advisory) -> bool
+        + get_active_advisory(road_id: str) -> Optional[Advisory]
+        + _canonicalize(advisory: Advisory) -> bytes
+    }
+
+    TABLE_CLASS AuditService {
+        + repository: SmartRoadRepository
+        + log_event(event_type: AuditEventType, severity: AuditSeverity, **kwargs) -> AuditEvent
+        + log_reading_received(reading: Reading) -> None
+        + log_reading_rejected(device_id: str, road_id: str, reason: str) -> None
+        + log_advisory_generated(advisory: Advisory) -> None
+        + log_security_violation(device_id: str, road_id: str, violation: str) -> None
+        + _map_severity(event_type: AuditEventType) -> AuditSeverity
+    }
+
+    TABLE_CLASS RetentionService {
+        + repository: SmartRoadRepository
+        + security: SecurityManager
+        + archive_expired_readings(days: int) -> int
+        + delete_archived_readings(days: int) -> int
+        + export_user_data(user_id: str) -> dict
+        + delete_user_data(user_id: str) -> bool
+        + run_retention_cycle() -> RetentionResult
+        + get_status() -> RetentionState
+    }
+
+    TABLE_CLASS RetentionResult {
+        + archived_count: int
+        + deleted_count: int
+        + errors: list[str]
+    }
+}
+
+package "API" {
+    TABLE_CLASS APISchemas {
+        + DeviceReadingRequest
+        + DeviceReadingResponse
+        + AdvisoryResponse
+        + RoadResponse
+        + RoadListResponse
+        + ReadingResponse
+        + ReadingListResponse
+        + DeviceResponse
+        + DeviceListResponse
+        + DeviceCreateRequest
+        + DeviceRotateRequest
+        + UserResponse
+        + UserListResponse
+        + UserCreateRequest
+        + LoginRequest
+        + LoginResponse
+        + AuditEventResponse
+        + AuditEventListResponse
+        + GDPRExportResponse
+        + GDPRDeleteRequest
+        + GDPRDeleteResponse
+        + SystemStatsResponse
+        + WeatherResponse
+        + ErrorResponse
+    }
+
+    TABLE_CLASS APIDependencies {
+        + get_current_user() -> User
+        + get_current_device() -> Device
+        + require_role(roles: list[UserRole]) -> User
+        + require_road_access(road_id: str) -> User
+        + require_admin() -> User
+        + require_operator_or_admin() -> User
+        + require_auditor_or_admin() -> User
+    }
+
+    TABLE_CLASS APIRoutes {
+        + POST /auth/login
+        + POST /auth/logout
+        + GET /auth/me
+        + GET /roads
+        + GET /roads/{road_id}
+        + GET /roads/{road_id}/advisory
+        + GET /roads/{road_id}/readings
+        + POST /devices/readings
+        + GET /devices
+        + POST /admin/devices
+        + POST /admin/devices/{device_id}/rotate
+        + DELETE /admin/devices/{device_id}
+        + GET /admin/users
+        + POST /admin/users
+        + DELETE /admin/users/{user_id}
+        + GET /admin/events
+        + POST /admin/gdpr/export
+        + POST /admin/gdpr/delete
+        + POST /admin/retention/run
+        + GET /admin/stats
+        + GET /weather/{road_id}
+        + GET /health
+    }
+
+    TABLE_CLASS FastAPIApp {
+        + app: FastAPI
+        + startup() -> None
+        + shutdown() -> None
+    }
+}
+
+package "Dashboard" {
+    TABLE_CLASS DashboardApp {
+        + repository: SmartRoadRepository
+        + auth_service: AuthenticationService
+        + authz_service: AuthorizationService
+        + device_service: DeviceService
+        + advisory_service: AdvisoryService
+        + audit_service: AuditService
+        + retention_service: RetentionService
+        + weather_service: WeatherService
+        + run() -> None
+        + _init_session_state() -> None
+        + _render_page() -> None
+    }
+
+    TABLE_CLASS DashboardComponents {
+        + render_login() -> None
+        + render_sidebar() -> None
+        + render_header() -> None
+        + render_footer() -> None
+        + render_metric_card() -> None
+        + render_status_badge() -> None
+        + render_data_table() -> None
+        + render_chart() -> None
+    }
+
+    TABLE_CLASS DashboardPages {
+        + render_login_page() -> None
+        + render_overview_page() -> None
+        + render_road_detail_page(road_id: str) -> None
+        + render_devices_page() -> None
+        + render_advisories_page() -> None
+        + render_security_centre_page() -> None
+        + render_user_management_page() -> None
+        + render_sensor_simulator_page() -> None
+        + render_weather_page() -> None
+        + render_account_page() -> None
+    }
+}
+
+package "CLI" {
+    TABLE_CLASS CLICommands {
+        + cli: click.Group
+        + login() -> None
+        + logout() -> None
+        + roads() -> None
+        + road(road_id: str) -> None
+        + advisory(road_id: str) -> None
+        + readings(road_id: str) -> None
+        + devices() -> None
+        + events() -> None
+        + export(user_id: str) -> None
+        + delete(user_id: str) -> None
+        + purge() -> None
+        + _require_auth() -> User
+        + _require_admin() -> User
+        + _require_road_access(road_id: str) -> User
+    }
+}
+
+package "Integrations" {
+    TABLE_CLASS WeatherService {
+        + api_url: str
+        + cache_ttl: int
+        + _cache: dict
+        + get_weather(latitude: float, longitude: float) -> WeatherData
+        + _fetch_weather(latitude: float, longitude: float) -> WeatherData
+        + _parse_response(data: dict) -> WeatherData
+    }
+
+    TABLE_CLASS WeatherData {
+        + temperature: float
+        + precipitation: float
+        + condition_code: int
+        + condition_description: str
+        + timestamp: datetime
+    }
+}
+
+' ============================================================
+' Relationships
+' ============================================================
+
+' Core -> Models
+Config --> User : uses
+Config --> Device : uses
+Config --> Road : uses
+SecurityManager --> User : encrypts/decrypts
+SecurityManager --> Device : signs/verifies
+SecurityManager --> Reading : encrypts/decrypts
+SecurityManager --> Advisory : signs/verifies
+
+' Repository -> Models
+SmartRoadRepository ..> User : CRUD
+SmartRoadRepository ..> Device : CRUD
+SmartRoadRepository ..> Road : CRUD
+SmartRoadRepository ..> Reading : CRUD
+SmartRoadRepository ..> Advisory : CRUD
+SmartRoadRepository ..> AuditEvent : CRUD
+SQLiteRepository ..> Config : uses
+SQLiteRepository ..> SecurityManager : uses
+
+' Services -> Repository
+AuthenticationService --> SmartRoadRepository : uses
+AuthenticationService --> SecurityManager : uses
+AuthorizationService --> SmartRoadRepository : uses
+DeviceService --> SmartRoadRepository : uses
+DeviceService --> SecurityManager : uses
+SecurityPipeline --> SmartRoadRepository : uses
+SecurityPipeline --> SecurityManager : uses
+TrafficEngine --> SmartRoadRepository : uses
+ThresholdStrategy --> TrafficEngine : used by
+AdvisoryService --> SmartRoadRepository : uses
+AdvisoryService --> SecurityManager : uses
+AdvisoryService --> TrafficEngine : uses
+AuditService --> SmartRoadRepository : uses
+RetentionService --> SmartRoadRepository : uses
+RetentionService --> SecurityManager : uses
+
+' Services -> Models
+AuthenticationService ..> User : manages
+AuthorizationService ..> User : checks
+DeviceService ..> Device : manages
+SecurityPipeline ..> Reading : creates
+SecurityPipeline ..> Device : authenticates
+TrafficEngine ..> Reading : aggregates
+TrafficEngine ..> TrafficAssessment : produces
+ThresholdStrategy ..> TrafficAssessment : produces
+AdvisoryService ..> Advisory : creates
+AdvisoryService ..> TrafficAssessment : consumes
+AuditService ..> AuditEvent : creates
+RetentionService ..> Reading : archives/deletes
+RetentionService ..> User : exports/deletes
+
+' API -> Services
+APIRoutes --> AuthenticationService : uses
+APIRoutes --> AuthorizationService : uses
+APIRoutes --> DeviceService : uses
+APIRoutes --> AdvisoryService : uses
+APIRoutes --> AuditService : uses
+APIRoutes --> RetentionService : uses
+APIRoutes --> WeatherService : uses
+APIDependencies --> AuthenticationService : uses
+APIDependencies --> AuthorizationService : uses
+FastAPIApp --> APIRoutes : mounts
+
+' Dashboard -> Services
+DashboardApp --> AuthenticationService : uses
+DashboardApp --> AuthorizationService : uses
+DashboardApp --> DeviceService : uses
+DashboardApp --> AdvisoryService : uses
+DashboardApp --> AuditService : uses
+DashboardApp --> RetentionService : uses
+DashboardApp --> WeatherService : uses
+DashboardComponents --> DashboardApp : used by
+DashboardPages --> DashboardApp : used by
+DashboardPages --> DashboardComponents : uses
+
+' CLI -> Services
+CLICommands --> AuthenticationService : uses
+CLICommands --> AuthorizationService : uses
+CLICommands --> DeviceService : uses
+CLICommands --> AdvisoryService : uses
+CLICommands --> AuditService : uses
+CLICommands --> RetentionService : uses
+
+' Integrations -> Services
+WeatherService --> DashboardApp : used by
+WeatherService --> APIRoutes : used by
+WeatherService ..> Road : uses (coordinates)
+
+@enduml

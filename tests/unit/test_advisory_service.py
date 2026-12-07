@@ -7,10 +7,10 @@ Tests advisory generation, signing, verification, and expiry.
 from datetime import datetime, timedelta
 
 from app.models.advisory import Advisory, AdvisoryStatus
-from app.models.device import Device, DeviceType, DeviceStatus
+from app.models.device import Device, DeviceStatus, DeviceType
 from app.models.reading import Reading, ReadingType
 from app.repositories.sqlite_repository import SQLiteRepository
-from app.services.advisory_service import AdvisoryService, get_advisory_service
+from app.services.advisory_service import AdvisoryService
 from app.services.traffic_engine import ThresholdStrategy, TrafficEngine
 
 
@@ -322,7 +322,7 @@ class TestAdvisoryService:
         )
         self.repo.save_reading(cam_reading)
 
-        advisory1 = self.service.generate_advisory("ROAD_A")
+        self.service.generate_advisory("ROAD_A")
         advisory2 = self.service.generate_advisory("ROAD_A")
 
         latest = self.service.get_latest_advisory("ROAD_A")
@@ -415,7 +415,11 @@ class TestAdvisoryService:
         assert hasattr(advisory, "signature")
 
         # Check status is one of the allowed values
-        assert advisory.status in [AdvisoryStatus.NORMAL, AdvisoryStatus.CONGESTION_REVIEW, AdvisoryStatus.NO_DATA]
+        assert advisory.status in [
+            AdvisoryStatus.NORMAL,
+            AdvisoryStatus.CONGESTION_REVIEW,
+            AdvisoryStatus.NO_DATA,
+        ]
 
         # Check to_dict includes all fields
         adv_dict = advisory.to_dict()

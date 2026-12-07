@@ -1,0 +1,186 @@
+@startuml
+' ============================================================
+' SmartRoad - Sequence Diagram: User Authentication & RBAC
+' ============================================================
+' Login, session management, role-based access control
+' Poster Section 15: Dashboard Navigation
+' ============================================================
+
+actor "User (Admin/Operator/Auditor)" as User
+participant "Dashboard/UI\n/app/dashboard/app.py" as Dashboard
+participant "FastAPI\n/app/main.py" as API
+participant "AuthenticationService\n/services/authentication.py" as AuthService
+participant "AuthorizationService\n/services/authorization.py" as AuthzService
+participant "SecurityManager\n/core/security.py" as Security
+participant "SQLiteRepository\n/repositories/sqlite_repository.py" as Repository
+participant "AuditService\n/services/audit_service.py" as AuditService
+
+== User Login ==
+User -> Dashboard : Enter credentials (username, password)
+Dashboard -> API : POST /auth/login\n{username, password}
+activate API
+
+API -> AuthService : authenticate(username, password)
+activate AuthService
+
+AuthService -> Repository : get_user(username)
+Repository --> AuthService : User | None
+
+alt User not found or inactive
+    AuthService -> AuditService : log_event(USER_LOGIN_FAILED, ...)
+    AuthService --> API : AuthenticationError
+    API --> Dashboard : 401 Unauthorized
+    Dashboard --> User : "Invalid credentials"
+    deactivate AuthService
+    deactivate API
+else User found
+    AuthService -> Security : verify_password(password, user.password_hash)
+    Security --> AuthService : bool
+
+    alt Password incorrect
+        AuthService -> AuditService : log_event(USER_LOGIN_FAILED, ...)
+        AuthService --> API : AuthenticationError
+        API --> Dashboard : 401 Unauthorized
+        Dashboard --> User : "Invalid credentials"
+        deactivate AuthService
+        deactivate API
+    else Password correct
+        AuthService -> Security : create_session_token(user.id)
+        Security --> AuthService : session_token
+        AuthService -> AuditService : log_event(USER_LOGIN, user_id, ...)
+        AuthService --> API : (User, session_token)
+        API --> Dashboard : 200 OK {user, token}
+        Dashboard -> Dashboard : Store token in session state
+        Dashboard --> User : Redirect to Overview
+        deactivate AuthService
+        deactivate API
+    end
+end
+
+== Session Verification (each request) ==
+User -> Dashboard : Navigate to protected page
+Dashboard -> API : GET /roads (with Authorization: Bearer <token>)
+activate API
+
+API -> AuthService : verify_session(token)
+activate AuthService
+
+AuthService -> Security : verify_session_token(token)
+Security --> AuthService : user_id | None
+
+alt Token invalid/expired
+    AuthService --> API : None
+    API --> Dashboard : 401 Unauthorized
+    Dashboard --> User : Redirect to Login
+    deactivate AuthService
+    deactivate API
+else Token valid
+    AuthService -> Repository : get_user(user_id)
+    Repository --> AuthService : User
+    AuthService --> API : User
+
+    API -> AuthzService : require_role([ADMIN, OPERATOR, AUDITOR]) / require_road_access(road_id)
+    activate AuthzService
+
+    AuthzService -> AuthzService : Check user.role, user.assigned_roads
+
+    alt Insufficient permissions
+        AuthzService -> AuditService : log_event(SECURITY_VIOLATION, ...)
+        AuthzService --> API : AuthorizationError
+        API --> Dashboard : 403 Forbidden
+        Dashboard --> User : "Access denied"
+        deactivate AuthzService
+        deactivate API
+    else Permissions OK
+        AuthzService --> API : User (with permissions)
+        API -> API : Execute endpoint logic
+        API --> Dashboard : 200 OK {data}
+        Dashboard --> User : Render page with data
+        deactivate AuthzService
+        deactivate API
+    end
+end
+
+== Role-Based Page Access ==
+User -> Dashboard : Click "Security Centre" (Admin/Auditor only)
+Dashboard -> API : GET /admin/events
+activate API
+
+API -> AuthService : verify_session(token)
+AuthService --> API : User
+
+API -> AuthzService : require_auditor_or_admin()
+activate AuthzService
+
+AuthzService -> AuthzService : user.role in [ADMIN, AUDITOR]?
+
+alt User is Operator
+    AuthzService --> API : AuthorizationError
+    API --> Dashboard : 403 Forbidden
+    Dashboard --> User : "Auditor/Admin only"
+    deactivate AuthzService
+    deactivate API
+else User is Admin or Auditor
+    AuthzService --> API : User
+    API -> AuditService : get_audit_events(filters, page, page_size)
+    AuditService -> Repository : get_audit_events(...)
+    Repository --> AuditService : (events, total)
+    AuditService --> API : AuditEventListResponse
+    API --> Dashboard : 200 OK {events, pagination}
+    Dashboard --> User : Render Security Centre with events
+    deactivate AuthzService
+    deactivate API
+end
+
+== Device Registration (Admin only) ==
+User -> Dashboard : Register new sensor device
+Dashboard -> API : POST /admin/devices\n{name, device_type, road_id}
+activate API
+
+API -> AuthService : verify_session(token)
+AuthService --> API : User
+
+API -> AuthzService : require_admin()
+activate AuthzService
+
+alt User not Admin
+    AuthzService --> API : AuthorizationError
+    API --> Dashboard : 403 Forbidden
+    deactivate AuthzService
+    deactivate API
+else User is Admin
+    AuthzService --> API : User
+    API -> DeviceService : register_device(name, type, road_id)
+    activate DeviceService
+    DeviceService -> Security : generate_hmac_key()
+    Security --> DeviceService : hmac_key
+    DeviceService -> Repository : create_device(Device(...))
+    Repository --> DeviceService : Device
+    DeviceService -> AuditService : log_event(DEVICE_REGISTERED, ...)
+    DeviceService --> API : DeviceResponse
+    API --> Dashboard : 201 Created {device}
+    Dashboard --> User : Show device with HMAC key (once)
+    deactivate DeviceService
+    deactivate AuthzService
+    deactivate API
+end
+
+== Logout ==
+User -> Dashboard : Click "Sign Out"
+Dashboard -> API : POST /auth/logout (with token)
+activate API
+
+API -> AuthService : logout(token)
+activate AuthService
+
+AuthService -> Security : invalidate_session(token)
+Security --> AuthService : bool
+AuthService -> AuditService : log_event(USER_LOGOUT, user_id, ...)
+AuthService --> API : bool
+API --> Dashboard : 200 OK
+Dashboard -> Dashboard : Clear session state
+Dashboard --> User : Redirect to Login
+deactivate AuthService
+deactivate API
+
+@enduml

@@ -1,0 +1,136 @@
+@startuml
+' ============================================================
+' SmartRoad - Sequence Diagram: Secure Sensor Reading Pipeline
+' ============================================================
+' 7-Stage Security Pipeline for processing sensor readings
+' Poster Section 14: Secure API Processing
+' ============================================================
+
+actor "Sensor Device" as Device
+participant "FastAPI\n/app/main.py" as API
+participant "SecurityPipeline\n/services/security_pipeline.py" as Pipeline
+participant "SecurityManager\n/core/security.py" as Security
+participant "SQLiteRepository\n/repositories/sqlite_repository.py" as Repository
+participant "TrafficEngine\n/services/traffic_engine.py" as TrafficEngine
+participant "AdvisoryService\n/services/advisory_service.py" as AdvisoryService
+participant "AuditService\n/services/audit_service.py" as AuditService
+
+Device -> API : POST /devices/readings\nHeaders: X-Device-ID, X-Timestamp, X-Nonce, X-Signature\nBody: {vehicle_count, avg_speed_kmh, ...}
+activate API
+
+API -> Pipeline : process_reading(payload, headers)
+activate Pipeline
+
+note right of Pipeline: STAGE 1: Transport Security
+Pipeline -> Pipeline : Validate HTTPS, content-type,\nrequest size limits, rate limits
+note right: Reject if not HTTPS, oversized,\nor rate limited
+
+note right of Pipeline: STAGE 2: Device Authentication
+Pipeline -> Repository : get_device(device_id)
+Repository --> Pipeline : Device | None
+alt Device not found or revoked
+    Pipeline --> API : PipelineResult(success=False,\n  error_code="DEVICE_NOT_FOUND",\n  error_message="Device not found or revoked")
+    API --> Device : 401 Unauthorized
+    deactivate Pipeline
+    deactivate API
+else Device active
+    Pipeline -> Security : verify_hmac(payload, signature, device.hmac_key)
+    activate Security
+    Security --> Pipeline : bool
+    deactivate Security
+    alt HMAC invalid
+        Pipeline -> AuditService : log_security_violation(device_id, road_id, "Invalid HMAC")
+        Pipeline --> API : PipelineResult(success=False, error_code="INVALID_HMAC")
+        API --> Device : 401 Unauthorized
+        deactivate Pipeline
+        deactivate API
+    else HMAC valid
+        note right of Pipeline: STAGE 3: Road Authorization
+        Pipeline -> Repository : get_device(device_id) -> assigned_road
+        Repository --> Pipeline : road_id
+        alt Device not assigned to road_id
+            Pipeline -> AuditService : log_security_violation(device_id, road_id, "Unauthorized road")
+            Pipeline --> API : PipelineResult(success=False, error_code="UNAUTHORIZED_ROAD")
+            API --> Device : 403 Forbidden
+            deactivate Pipeline
+            deactivate API
+        else Authorized
+            note right of Pipeline: STAGE 4: Freshness & Nonce
+            Pipeline -> Pipeline : Check timestamp within window (±5 min)
+            alt Timestamp expired
+                Pipeline -> AuditService : log_security_violation(device_id, road_id, "Expired timestamp")
+                Pipeline --> API : PipelineResult(success=False, error_code="EXPIRED_TIMESTAMP")
+                API --> Device : 400 Bad Request
+                deactivate Pipeline
+                deactivate API
+            else Timestamp valid
+                Pipeline -> Repository : check_nonce(nonce)
+                Repository --> Pipeline : bool (already used?)
+                alt Nonce already used (replay)
+                    Pipeline -> AuditService : log_security_violation(device_id, road_id, "Replayed nonce")
+                    Pipeline --> API : PipelineResult(success=False, error_code="REPLAYED_NONCE")
+                    API --> Device : 400 Bad Request
+                    deactivate Pipeline
+                    deactivate API
+                else Nonce fresh
+                    Pipeline -> Repository : store_nonce(nonce, expiry)
+                    note right of Pipeline: STAGE 5: HMAC Verification (constant-time)
+                    Pipeline -> Security : verify_signature(payload, signature)
+                    Security --> Pipeline : bool
+                    alt Signature mismatch
+                        Pipeline -> AuditService : log_security_violation(device_id, road_id, "Signature mismatch")
+                        Pipeline --> API : PipelineResult(success=False, error_code="SIGNATURE_MISMATCH")
+                        API --> Device : 401 Unauthorized
+                        deactivate Pipeline
+                        deactivate API
+                    else Signature valid
+                        note right of Pipeline: STAGE 6: Payload Validation
+                        Pipeline -> Pipeline : Validate schema, bounds,\ncontent-type, unexpected fields
+                        alt Invalid payload
+                            Pipeline -> AuditService : log_reading_rejected(device_id, road_id, "Invalid payload")
+                            Pipeline --> API : PipelineResult(success=False, error_code="INVALID_PAYLOAD")
+                            API --> Device : 422 Unprocessable Entity
+                            deactivate Pipeline
+                            deactivate API
+                        else Payload valid
+                            note right of Pipeline: STAGE 7: Processing & Audit
+                            Pipeline -> Security : encrypt_reading(payload)
+                            Security --> Pipeline : encrypted_bytes
+                            Pipeline -> Repository : save_reading(Reading(...))
+                            Repository --> Pipeline : Reading
+                            Pipeline -> AuditService : log_reading_received(reading)
+                            Pipeline -> TrafficEngine : evaluate(road_id)
+                            activate TrafficEngine
+                            TrafficEngine -> Repository : get_latest_readings(road_id, limit=10)
+                            Repository --> TrafficEngine : list[Reading]
+                            TrafficEngine -> TrafficEngine : _aggregate_readings()
+                            TrafficEngine -> TrafficEngine : strategy.assess(aggregated)
+                            TrafficEngine --> Pipeline : TrafficAssessment
+                            deactivate TrafficEngine
+                            alt Assessment triggers advisory
+                                Pipeline -> AdvisoryService : generate_advisory(road_id)
+                                activate AdvisoryService
+                                AdvisoryService -> TrafficEngine : evaluate(road_id)
+                                TrafficEngine --> AdvisoryService : TrafficAssessment
+                                AdvisoryService -> AdvisoryService : create Advisory from assessment
+                                AdvisoryService -> Security : sign_advisory(advisory)
+                                Security --> AdvisoryService : signed Advisory
+                                AdvisoryService -> Repository : save_advisory(advisory)
+                                AdvisoryService -> AuditService : log_advisory_generated(advisory)
+                                AdvisoryService --> Pipeline : Advisory
+                                deactivate AdvisoryService
+                            else No advisory needed
+                            end
+                            Pipeline --> API : PipelineResult(success=True, reading=Reading)
+                            API --> Device : 200 OK {reading_id, status}
+                            deactivate Pipeline
+                            deactivate API
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+@enduml

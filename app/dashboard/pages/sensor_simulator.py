@@ -2,22 +2,19 @@
 Sensor simulator page for Streamlit dashboard.
 """
 
-import streamlit as st
-import json
-import hmac
-import hashlib
-from datetime import datetime
-from typing import Optional
+from datetime import UTC, datetime
 
+import streamlit as st
+
+from app.models.device import Device, DeviceType
+from app.models.user import User
 from app.repositories.repository import SmartRoadRepository
 from app.services.authorization import AuthorizationService
-from app.models.user import User
-from app.models.device import Device, DeviceType
 from app.services.security_pipeline import (
-    get_security_pipeline,
     CameraReadingPayload,
     SpeedSensorReadingPayload,
     TrafficLightReadingPayload,
+    get_security_pipeline,
 )
 
 
@@ -59,11 +56,15 @@ def render_sensor_simulator_page(
     st.caption("Submit synthetic sensor readings through the secure pipeline")
 
     # Device selector
-    device_options = {f"{d.device_id} ({d.device_type.value}, {d.road_id})": d for d in active_devices}
+    device_options = {
+        f"{d.device_id} ({d.device_type.value}, {d.road_id})": d for d in active_devices
+    }
     selected_label = st.selectbox("Select Device", options=list(device_options.keys()))
     device = device_options[selected_label]
 
-    st.info(f"Device: **{device.device_id}** | Type: **{device.device_type.value}** | Road: **{device.road_id}**")
+    st.info(
+        f"Device: **{device.device_id}** | Type: **{device.device_type.value}** | Road: **{device.road_id}**"
+    )
 
     # Reading form based on device type
     if device.device_type == DeviceType.CAMERA:
@@ -74,11 +75,15 @@ def render_sensor_simulator_page(
         _render_traffic_light_form(device, repo)
 
 
-def _get_accessible_roads(user: User, authz_service: AuthorizationService, all_roads: list) -> list:
+def _get_accessible_roads(
+    user: User, authz_service: AuthorizationService, all_roads: list
+) -> list:
     """Get roads accessible to the user."""
     if user.role.value == "admin":
         return all_roads
-    return [road for road in all_roads if authz_service.can_access_road(user, road.road_id)]
+    return [
+        road for road in all_roads if authz_service.can_access_road(user, road.road_id)
+    ]
 
 
 def _render_camera_form(device: Device, repo: SmartRoadRepository) -> None:
@@ -86,9 +91,15 @@ def _render_camera_form(device: Device, repo: SmartRoadRepository) -> None:
     st.subheader("Camera Reading")
 
     with st.form("camera_reading_form"):
-        vehicle_count = st.number_input("Vehicle Count", min_value=0, max_value=500, value=25)
-        nonce = st.text_input("Nonce (32+ chars)", placeholder="Enter unique nonce", value="")
-        signature = st.text_input("HMAC Signature", placeholder="Enter HMAC-SHA256 signature", value="")
+        vehicle_count = st.number_input(
+            "Vehicle Count", min_value=0, max_value=500, value=25
+        )
+        nonce = st.text_input(
+            "Nonce (32+ chars)", placeholder="Enter unique nonce", value=""
+        )
+        signature = st.text_input(
+            "HMAC Signature", placeholder="Enter HMAC-SHA256 signature", value=""
+        )
 
         submitted = st.form_submit_button("Submit Reading", use_container_width=True)
 
@@ -106,10 +117,18 @@ def _render_speed_sensor_form(device: Device, repo: SmartRoadRepository) -> None
     st.subheader("Speed Sensor Reading")
 
     with st.form("speed_sensor_reading_form"):
-        average_speed = st.number_input("Average Speed (km/h)", min_value=0.0, max_value=200.0, value=50.0, step=0.1)
-        vehicle_count = st.number_input("Vehicle Count", min_value=0, max_value=500, value=20)
-        nonce = st.text_input("Nonce (32+ chars)", placeholder="Enter unique nonce", value="")
-        signature = st.text_input("HMAC Signature", placeholder="Enter HMAC-SHA256 signature", value="")
+        average_speed = st.number_input(
+            "Average Speed (km/h)", min_value=0.0, max_value=200.0, value=50.0, step=0.1
+        )
+        vehicle_count = st.number_input(
+            "Vehicle Count", min_value=0, max_value=500, value=20
+        )
+        nonce = st.text_input(
+            "Nonce (32+ chars)", placeholder="Enter unique nonce", value=""
+        )
+        signature = st.text_input(
+            "HMAC Signature", placeholder="Enter HMAC-SHA256 signature", value=""
+        )
 
         submitted = st.form_submit_button("Submit Reading", use_container_width=True)
 
@@ -119,7 +138,9 @@ def _render_speed_sensor_form(device: Device, repo: SmartRoadRepository) -> None
             elif not signature:
                 st.error("Signature is required.")
             else:
-                _submit_speed_sensor_reading(device, average_speed, vehicle_count, nonce, signature, repo)
+                _submit_speed_sensor_reading(
+                    device, average_speed, vehicle_count, nonce, signature, repo
+                )
 
 
 def _render_traffic_light_form(device: Device, repo: SmartRoadRepository) -> None:
@@ -129,8 +150,12 @@ def _render_traffic_light_form(device: Device, repo: SmartRoadRepository) -> Non
     with st.form("traffic_light_reading_form"):
         signal_phase = st.selectbox("Signal Phase", options=["RED", "YELLOW", "GREEN"])
         fault_status = st.selectbox("Fault Status", options=["NONE", "FAULT"])
-        nonce = st.text_input("Nonce (32+ chars)", placeholder="Enter unique nonce", value="")
-        signature = st.text_input("HMAC Signature", placeholder="Enter HMAC-SHA256 signature", value="")
+        nonce = st.text_input(
+            "Nonce (32+ chars)", placeholder="Enter unique nonce", value=""
+        )
+        signature = st.text_input(
+            "HMAC Signature", placeholder="Enter HMAC-SHA256 signature", value=""
+        )
 
         submitted = st.form_submit_button("Submit Reading", use_container_width=True)
 
@@ -140,17 +165,25 @@ def _render_traffic_light_form(device: Device, repo: SmartRoadRepository) -> Non
             elif not signature:
                 st.error("Signature is required.")
             else:
-                _submit_traffic_light_reading(device, signal_phase, fault_status, nonce, signature, repo)
+                _submit_traffic_light_reading(
+                    device, signal_phase, fault_status, nonce, signature, repo
+                )
 
 
-def _submit_camera_reading(device: Device, vehicle_count: int, nonce: str, signature: str, repo: SmartRoadRepository) -> None:
+def _submit_camera_reading(
+    device: Device,
+    vehicle_count: int,
+    nonce: str,
+    signature: str,
+    repo: SmartRoadRepository,
+) -> None:
     """Submit camera reading through security pipeline."""
     pipeline = get_security_pipeline(repo)
 
     payload = CameraReadingPayload(
         device_id=device.device_id,
         road_id=device.road_id,
-        timestamp=datetime.utcnow().isoformat() + "Z",
+        timestamp=datetime.now(UTC).isoformat() + "Z",
         reading_type="camera",
         vehicle_count=vehicle_count,
         nonce=nonce,
@@ -163,14 +196,21 @@ def _submit_camera_reading(device: Device, vehicle_count: int, nonce: str, signa
     _display_pipeline_result(result)
 
 
-def _submit_speed_sensor_reading(device: Device, average_speed: float, vehicle_count: int, nonce: str, signature: str, repo: SmartRoadRepository) -> None:
+def _submit_speed_sensor_reading(
+    device: Device,
+    average_speed: float,
+    vehicle_count: int,
+    nonce: str,
+    signature: str,
+    repo: SmartRoadRepository,
+) -> None:
     """Submit speed sensor reading through security pipeline."""
     pipeline = get_security_pipeline(repo)
 
     payload = SpeedSensorReadingPayload(
         device_id=device.device_id,
         road_id=device.road_id,
-        timestamp=datetime.utcnow().isoformat() + "Z",
+        timestamp=datetime.now(UTC).isoformat() + "Z",
         reading_type="speed_sensor",
         average_speed=average_speed,
         vehicle_count=vehicle_count,
@@ -184,14 +224,21 @@ def _submit_speed_sensor_reading(device: Device, average_speed: float, vehicle_c
     _display_pipeline_result(result)
 
 
-def _submit_traffic_light_reading(device: Device, signal_phase: str, fault_status: str, nonce: str, signature: str, repo: SmartRoadRepository) -> None:
+def _submit_traffic_light_reading(
+    device: Device,
+    signal_phase: str,
+    fault_status: str,
+    nonce: str,
+    signature: str,
+    repo: SmartRoadRepository,
+) -> None:
     """Submit traffic light reading through security pipeline."""
     pipeline = get_security_pipeline(repo)
 
     payload = TrafficLightReadingPayload(
         device_id=device.device_id,
         road_id=device.road_id,
-        timestamp=datetime.utcnow().isoformat() + "Z",
+        timestamp=datetime.now(UTC).isoformat() + "Z",
         reading_type="traffic_light",
         signal_phase=signal_phase,
         fault_status=fault_status,

@@ -5,29 +5,27 @@ Main entry point for the Streamlit dashboard application.
 """
 
 import streamlit as st
-from datetime import datetime
 
 from app.core.config import get_settings
-from app.services.authentication import get_authentication_service
-from app.services.authorization import get_authorization_service
-from app.repositories.sqlite_repository import SQLiteRepository
-from app.services.audit_service import get_audit_service
-
+from app.dashboard.components.auth import (
+    check_authentication,
+    get_current_token,
+    get_current_user,
+    init_session_state,
+    logout,
+)
+from app.dashboard.components.sidebar import render_sidebar
+from app.dashboard.pages.advisories import render_advisories_page
+from app.dashboard.pages.devices import render_devices_page
 from app.dashboard.pages.login import render_login_page
 from app.dashboard.pages.overview import render_overview_page
 from app.dashboard.pages.road_detail import render_road_detail_page
-from app.dashboard.pages.devices import render_devices_page
-from app.dashboard.pages.advisories import render_advisories_page
 from app.dashboard.pages.security_centre import render_security_centre_page
 from app.dashboard.pages.user_management import render_user_management_page
-from app.dashboard.components.sidebar import render_sidebar
-from app.dashboard.components.auth import (
-    init_session_state,
-    check_authentication,
-    logout,
-    get_current_user,
-    get_current_token,
-)
+from app.repositories.sqlite_repository import SQLiteRepository
+from app.services.audit_service import get_audit_service
+from app.services.authentication import get_authentication_service
+from app.services.authorization import get_authorization_service
 
 
 def create_repository() -> SQLiteRepository:
@@ -73,7 +71,7 @@ def main() -> None:
 
     # User is authenticated - render sidebar and main content
     current_user = get_current_user()
-    current_token = get_current_token()
+    get_current_token()
 
     if current_user is None:
         # Session expired or invalid
@@ -92,12 +90,20 @@ def main() -> None:
     # Route to appropriate page
     page_routes = {
         "overview": lambda: render_overview_page(repo, authz_service, current_user),
-        "road_detail": lambda: render_road_detail_page(repo, authz_service, current_user),
+        "road_detail": lambda: render_road_detail_page(
+            repo, authz_service, current_user
+        ),
         "devices": lambda: render_devices_page(repo, authz_service, current_user),
         "advisories": lambda: render_advisories_page(repo, authz_service, current_user),
-        "security_centre": lambda: render_security_centre_page(repo, authz_service, current_user),
-        "user_management": lambda: render_user_management_page(repo, authz_service, current_user),
-        "sensor_simulator": lambda: render_sensor_simulator_page(repo, authz_service, current_user),
+        "security_centre": lambda: render_security_centre_page(
+            repo, authz_service, current_user
+        ),
+        "user_management": lambda: render_user_management_page(
+            repo, authz_service, current_user
+        ),
+        "sensor_simulator": lambda: render_sensor_simulator_page(
+            repo, authz_service, current_user
+        ),
         "weather": lambda: render_weather_page(repo, authz_service, current_user),
     }
 
@@ -109,13 +115,17 @@ def main() -> None:
 
 def render_sensor_simulator_page(repo, authz_service, current_user):
     """Render sensor simulator page."""
-    from app.dashboard.pages.sensor_simulator import render_sensor_simulator_page as _render
+    from app.dashboard.pages.sensor_simulator import (
+        render_sensor_simulator_page as _render,
+    )
+
     _render(repo, authz_service, current_user)
 
 
 def render_weather_page(repo, authz_service, current_user):
     """Render weather page."""
     from app.dashboard.pages.weather import render_weather_page as _render
+
     _render(repo, authz_service, current_user)
 
 

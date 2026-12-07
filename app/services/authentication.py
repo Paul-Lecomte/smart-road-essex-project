@@ -6,16 +6,15 @@ Handles user and device authentication, session management, and password operati
 
 import secrets
 import time
-from datetime import datetime, timedelta
-from typing import Optional, Dict
+from datetime import UTC, datetime
 
 from app.core.config import get_settings
-from app.core.security import get_security_manager
 from app.core.exceptions import AuthenticationError, ConfigurationError
-from app.models.user import User, UserRole, UserStatus
-from app.models.device import Device, DeviceStatus
+from app.core.security import get_security_manager
+from app.models.audit_event import AuditEvent, AuditEventSeverity, AuditEventType
+from app.models.device import Device
+from app.models.user import User, UserRole
 from app.repositories.repository import SmartRoadRepository
-from app.models.audit_event import AuditEvent, AuditEventType, AuditEventSeverity
 
 
 class AuthenticationService:
@@ -35,8 +34,12 @@ class AuthenticationService:
         self._security = get_security_manager()
 
         # In-memory session store (in production, use Redis or database)
-        self._user_sessions: Dict[str, Dict] = {}  # session_id -> {user_id, created_at, expires_at}
-        self._device_sessions: Dict[str, Dict] = {}  # device_id -> {created_at, expires_at}
+        self._user_sessions: dict[str, dict] = (
+            {}
+        )  # session_id -> {user_id, created_at, expires_at}
+        self._device_sessions: dict[str, dict] = (
+            {}
+        )  # device_id -> {created_at, expires_at}
 
         # Session configuration
         self._session_timeout = 3600  # 1 hour
@@ -69,7 +72,9 @@ class AuthenticationService:
 
         # Check if account is locked
         if user.failed_login_attempts >= self._max_failed_attempts:
-            raise AuthenticationError("Account temporarily locked due to failed attempts")
+            raise AuthenticationError(
+                "Account temporarily locked due to failed attempts"
+            )
 
         # Verify password
         if not self._security.verify_password(password, user.password_hash):
@@ -80,7 +85,7 @@ class AuthenticationService:
             raise AuthenticationError("Invalid credentials")
 
         # Successful login - reset failed attempts and update last login
-        updated_user = user.with_last_login(datetime.utcnow())
+        updated_user = user.with_last_login(datetime.now(UTC))
         self._repository.update_user(updated_user)
 
         # Create session
@@ -90,7 +95,7 @@ class AuthenticationService:
         event = AuditEvent.create_login_success(
             event_id=f"evt_{secrets.token_hex(8)}",
             user_id=updated_user.user_id,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
         )
         self._repository.add_event(event)
 
@@ -101,7 +106,7 @@ class AuthenticationService:
         event = AuditEvent.create_login_failed(
             event_id=f"evt_{secrets.token_hex(8)}",
             username=username,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             reason="invalid credentials",
         )
         self._repository.add_event(event)
@@ -117,7 +122,7 @@ class AuthenticationService:
         }
         return session_id
 
-    def validate_user_session(self, session_id: str) -> Optional[User]:
+    def validate_user_session(self, session_id: str) -> User | None:
         """
         Validate a user session and return the associated user.
 
@@ -164,7 +169,7 @@ class AuthenticationService:
             event = AuditEvent(
                 event_id=f"evt_{secrets.token_hex(8)}",
                 event_type=AuditEventType.LOGOUT,
-                timestamp=datetime.utcnow(),
+                timestamp=datetime.now(UTC),
                 actor_id=user_id,
                 actor_type="user",
                 severity=AuditEventSeverity.INFO,
@@ -174,7 +179,9 @@ class AuthenticationService:
             return True
         return False
 
-    def change_password(self, user_id: str, old_password: str, new_password: str) -> bool:
+    def change_password(
+        self, user_id: str, old_password: str, new_password: str
+    ) -> bool:
         """
         Change a user's password.
 
@@ -205,7 +212,7 @@ class AuthenticationService:
         event = AuditEvent(
             event_id=f"evt_{secrets.token_hex(8)}",
             event_type=AuditEventType.PASSWORD_CHANGED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=user_id,
             actor_type="user",
             severity=AuditEventSeverity.INFO,
@@ -215,8 +222,14 @@ class AuthenticationService:
 
         return True
 
-    def authenticate_device(self, device_id: str, payload: bytes, signature: str,
-                           timestamp: float, nonce: str) -> Device:
+    def authenticate_device(
+        self,
+        device_id: str,
+        payload: bytes,
+        signature: str,
+        timestamp: float,
+        nonce: str,
+    ) -> Device:
         """
         Authenticate a device using HMAC signature verification.
 
@@ -242,23 +255,31 @@ class AuthenticationService:
         # Step 2: Device authentication - check device exists and is active
         device = self._repository.get_device(device_id)
         if not device:
-            self._record_device_rejection(device_id, "unknown device", "DEVICE_NOT_FOUND")
+            self._record_device_rejection(
+                device_id, "unknown device", "DEVICE_NOT_FOUND"
+            )
             raise AuthenticationError("Device not registered")
 
         if not device.can_submit_readings():
-            self._record_device_rejection(device_id, f"device status: {device.status.value}", "DEVICE_INACTIVE")
+            self._record_device_rejection(
+                device_id, f"device status: {device.status.value}", "DEVICE_INACTIVE"
+            )
             raise AuthenticationError("Device not authorized to submit readings")
 
         # Step 4: Timestamp and nonce checks
         if not self._security.validate_timestamp(timestamp):
-            self._record_device_rejection(device_id, "timestamp outside freshness window", "TIMESTAMP_EXPIRED")
+            self._record_device_rejection(
+                device_id, "timestamp outside freshness window", "TIMESTAMP_EXPIRED"
+            )
             from app.core.exceptions import FreshnessError
+
             raise FreshnessError("Reading timestamp outside freshness window")
 
         # Check nonce replay protection (atomic check-and-store)
         if not self._security.check_and_store_nonce(nonce):
             self._record_device_rejection(device_id, "reused nonce", "REPLAY_ATTACK")
             from app.core.exceptions import ReplayAttackError
+
             raise ReplayAttackError("Replay attack detected - nonce already used")
 
         # Also persist nonce to database
@@ -267,23 +288,26 @@ class AuthenticationService:
         # Step 5: HMAC-SHA256 verification
         device_secret = device.secret_key.encode()
         if not self._security.verify_hmac(payload, device_secret, signature):
-            self._record_device_rejection(device_id, "invalid HMAC signature", "INVALID_SIGNATURE")
+            self._record_device_rejection(
+                device_id, "invalid HMAC signature", "INVALID_SIGNATURE"
+            )
             from app.core.exceptions import SignatureError
+
             raise SignatureError("Invalid device signature")
 
         # Update device last seen
-        updated_device = device.with_last_seen(datetime.utcnow())
+        updated_device = device.with_last_seen(datetime.now(UTC))
         self._repository.update_device(updated_device)
 
         # Record successful authentication
         event = AuditEvent(
             event_id=f"evt_{secrets.token_hex(8)}",
             event_type=AuditEventType.READING_ACCEPTED,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=device_id,
             actor_type="device",
             severity=AuditEventSeverity.INFO,
-            description=f"Device authenticated successfully",
+            description="Device authenticated successfully",
             road_id=device.road_id,
             device_id=device_id,
         )
@@ -291,7 +315,9 @@ class AuthenticationService:
 
         return updated_device
 
-    def _record_device_rejection(self, device_id: str, reason: str, event_type: str) -> None:
+    def _record_device_rejection(
+        self, device_id: str, reason: str, event_type: str
+    ) -> None:
         """Record a device authentication rejection."""
         type_map = {
             "DEVICE_NOT_FOUND": AuditEventType.READING_REJECTED,
@@ -304,16 +330,25 @@ class AuthenticationService:
         event = AuditEvent(
             event_id=f"evt_{secrets.token_hex(8)}",
             event_type=type_map.get(event_type, AuditEventType.READING_REJECTED),
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=device_id,
             actor_type="device",
-            severity=AuditEventSeverity.WARNING if event_type != "REPLAY_ATTACK" else AuditEventSeverity.CRITICAL,
+            severity=(
+                AuditEventSeverity.WARNING
+                if event_type != "REPLAY_ATTACK"
+                else AuditEventSeverity.CRITICAL
+            ),
             description=f"Device authentication failed: {reason}",
         )
         self._repository.add_event(event)
 
-    def create_user(self, username: str, password: str, role: UserRole,
-                   assigned_roads: list[str] = None) -> User:
+    def create_user(
+        self,
+        username: str,
+        password: str,
+        role: UserRole,
+        assigned_roads: list[str] | None = None,
+    ) -> User:
         """
         Create a new user (admin only operation).
 
@@ -348,7 +383,7 @@ class AuthenticationService:
         event = AuditEvent(
             event_id=f"evt_{secrets.token_hex(8)}",
             event_type=AuditEventType.LOGIN_SUCCESS,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id=user.user_id,
             actor_type="user",
             severity=AuditEventSeverity.INFO,
@@ -361,17 +396,21 @@ class AuthenticationService:
     def cleanup_expired_sessions(self) -> int:
         """Remove expired sessions. Returns count of removed sessions."""
         now = time.time()
-        expired = [sid for sid, sess in self._user_sessions.items() if now > sess["expires_at"]]
+        expired = [
+            sid for sid, sess in self._user_sessions.items() if now > sess["expires_at"]
+        ]
         for sid in expired:
             del self._user_sessions[sid]
         return len(expired)
 
 
 # Global authentication service instance
-_auth_service: Optional[AuthenticationService] = None
+_auth_service: AuthenticationService | None = None
 
 
-def get_authentication_service(repository: SmartRoadRepository = None) -> AuthenticationService:
+def get_authentication_service(
+    repository: SmartRoadRepository = None,
+) -> AuthenticationService:
     """Get or create the global authentication service instance."""
     global _auth_service
     if _auth_service is None:

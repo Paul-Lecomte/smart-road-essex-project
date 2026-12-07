@@ -5,9 +5,7 @@ Represents monitored road sections with associated devices.
 """
 
 from dataclasses import dataclass, field
-from typing import Optional
-
-from app.models.device import Device, DeviceType
+from datetime import UTC, datetime
 
 
 @dataclass(frozen=True)
@@ -23,8 +21,10 @@ class Road:
     description: str = ""
     latitude: float = 0.0
     longitude: float = 0.0
-    devices: frozenset[str] = field(default_factory=frozenset)  # Device IDs assigned to this road
-    created_at: str = field(default_factory=lambda: __import__("datetime").datetime.utcnow().isoformat())
+    devices: frozenset[str] = field(
+        default_factory=frozenset
+    )  # Device IDs assigned to this road
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     active: bool = True
 
     def __post_init__(self):

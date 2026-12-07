@@ -1,0 +1,91 @@
+--- PAGE 1 ---
+SMARTROAD | SECURE TRAFFIC ADVISORY DASHBOARD
+Team Global Coders •  Paul Herve Lecomte •  Farhan Ul Haque • Muaz Celik
+01  Project purpose & secure architecture
+An understandable visual dashboard for three simulated road 
+sections. Registered sensors supply aggregate speed and traffic 
+counts; a secure Python service returns advisory-only decisions. No 
+real roads, cameras or lights are controlled.
+02  Key requirements & design choices
+Python OOP • Streamlit interface with terminal-compatible launch • 
+SQLite encrypted readings • dictionary, list and set repository 
+structures • Strategy Pattern • user and device authentication • 
+RBAC • security event monitoring • retention/deletion controls • 
+Open-Meteo REST API • unit tests.
+03  Secure sensor-to-advisory sequence
+04  Security & GDPR-aware design
+Threats: forged telemetry, replay, unauthorised log access, stored-
+data theft and advisory manipulation.
+Mitigations: hashed password/device credentials, freshness and 
+nonce checks, bounded inputs, Fernet encryption, HMAC signatures, 
+audit trails and least-privilege roles.
+Privacy: aggregate observations only. Demonstrated retention is 7-
+day archival / 30-day archived deletion; backups, legal basis, rights 
+processes, trusted TLS and operational assurance require deployment 
+governance.
+05  Misuse case UML: adversaries & controls
+06  Observed dashboard results
+ROAD A — CONGESTION REVIEW    13 km/h • 113 
+vehicles
+ROAD B — NORMAL FLOW                  49 km/h • 39 
+vehicles
+ROAD C — NORMAL FLOW                  30 km/h • 66 
+vehicles
+3 monitored • 1 requiring review • 2 normal • 0 no-data
+Figure 1. Overview: screenshot of synthetic traffic results.
+07  Speed trends and vehicle-count comparison
+Figure 2. Interactive analytics: trends and road comparisons.
+08  Rule and key limitations
+Congestion review if average sensor-reported speed < 20 km/h OR 
+combined latest sensor counts ≥ 80. Repeated readings from the 
+same sensor are not counted twice. Thresholds are illustrative, and 
+overlapping sensors can still affect count accuracy. Missing trusted 
+data triggers a no-data fallback.
+09  Live sensor input & demonstration
+Figure 3. Register a sensor, send a reading, receive advice.
+10  Security monitoring & API results
+Open-Meteo API response: London example • 10.5 °C • 0.0 mm 
+precipitation • condition code 2
+Figures 4–5. Audit events and successful weather request.
+11  Class UML & object relationships
+12  Evaluation, teamwork & limitations
+16 backend tests previously passed, covering credentials, replay, 
+encryption, road isolation, signatures, retention and mocked API 
+replies. Suggested team responsibilities: requirements, 
+implementation, security, UML/testing and presentation; inclusive 
+shared reviews support accountability.
+REFERENCES  Pompigna & Mauro (2021); Srikanth et al. (2024); Abdelmoumen et al. (2024); GDPR (EU, 2016).
+13  API endpoint contract (proposed)
+Versioned base path: /api/v1 • Default-deny access.
+POST /devices/readings — registered device; assigned roads only.
+GET /roads/{road_id}/advisory — permitted road; current advisory.
+GET /roads/{road_id}/readings — authorised operator; restrict fields 
+and time range.
+GET /admin/events — admin/auditor; paginate; exclude secrets.
+POST /admin/devices — admin registers or rotates identity; audit 
+action.
+DELETE /admin/devices/{device_id} — admin revokes credentials; 
+retain minimal audit record.
+14  Secure API processing (proposed)
+1. HTTPS transport; prefer TLS 1.3; enforce size/rate limits.
+2. Authenticate active device using short-lived token or mutual TLS.
+3. Authorise role, device identity and assigned road.
+4. Check timestamp window and atomically reject reused nonces.
+5. Verify HMAC-SHA-256 with per-device key and constant-time 
+comparison; support rotation/revocation.
+6. Validate typed schema, bounds, content type and unexpected fields.
+7. Process validated telemetry; encrypt stored data; record separate 
+audit event. Reject failures before business processing.
+15  Dashboard navigation (proposed)
+All users: sign-in, account and sign-out. Admin/operator: road overview 
+and detail, devices, advisories and weather; operators limited to 
+assigned roads. Admin/auditor: events; auditor read-only. Service 
+enforces permissions; clients only display data.
+16  Secure command-line interface (CLI)
+Same sign-in and permissions as dashboard; hidden password entry; 
+plain-text columns and consistent status labels. Confirm 
+changes/deletions before execution; generic errors and plain-language 
+help. Maintenance: export user data, delete user data and purge 
+expired data.
+Additional design sources: SmartRoad Secure API Design (§§3, 5); SmartRoad UI and CLI Design Outline (§§4, 7). Proposed controls are not evidence of completed implementation.
+

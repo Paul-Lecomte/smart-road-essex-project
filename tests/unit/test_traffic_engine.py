@@ -5,19 +5,16 @@ Tests the Strategy Pattern implementation and ThresholdStrategy
 for evaluating road traffic conditions.
 """
 
-import time
 from datetime import datetime, timedelta
 
-from app.models.device import Device, DeviceType, DeviceStatus
+from app.models.device import Device, DeviceStatus, DeviceType
 from app.models.reading import Reading, ReadingType
-from app.models.road import Road
 from app.repositories.sqlite_repository import SQLiteRepository
 from app.services.traffic_engine import (
-    TrafficEngine,
-    ThresholdStrategy,
-    TrafficStrategy,
     RoadData,
-    get_traffic_engine,
+    ThresholdStrategy,
+    TrafficEngine,
+    TrafficStrategy,
 )
 
 
@@ -32,7 +29,7 @@ class TestThresholdStrategy:
             latest_readings={},
             average_speed=None,
             total_vehicle_count=0,
-            data_freshness=float('inf'),
+            data_freshness=float("inf"),
             has_data=False,
         )
         assert strategy.evaluate(road_data) == "NO_DATA"
@@ -483,6 +480,7 @@ class TestTrafficStrategyProtocol:
 
     def test_custom_strategy_implementation(self):
         """Test implementing a custom strategy."""
+
         class CustomStrategy(TrafficStrategy):
             def evaluate(self, road_data: RoadData) -> str:
                 if not road_data.has_data:

@@ -2,35 +2,24 @@
 Unit tests for SmartRoad security pipeline service.
 """
 
-import pytest
-import time
 import json
-from datetime import datetime, timezone, timedelta
+import time
+from datetime import UTC, datetime
 
-from app.models.user import User, UserRole
-from app.models.device import Device, DeviceType, DeviceStatus
-from app.models.road import Road
-from app.models.reading import Reading, ReadingType
-from app.models.audit_event import AuditEvent, AuditEventType, AuditEventSeverity
+import pytest
+
+from app.core.config import Settings
+from app.core.security import SecurityManager
+from app.models.audit_event import AuditEventSeverity, AuditEventType
+from app.models.device import Device, DeviceType
+from app.models.reading import ReadingType
+from app.models.user import UserRole
 from app.repositories.sqlite_repository import SQLiteRepository
 from app.services.security_pipeline import (
-    SecurityPipelineService,
     CameraReadingPayload,
+    SecurityPipelineService,
     SpeedSensorReadingPayload,
     TrafficLightReadingPayload,
-    PipelineResult,
-)
-from app.core.security import SecurityManager
-from app.core.config import Settings
-from app.core.exceptions import (
-    AuthenticationError,
-    AuthorizationError,
-    DeviceError,
-    SignatureError,
-    ReplayAttackError,
-    FreshnessError,
-    ValidationError,
-    PayloadTooLargeError,
 )
 
 
@@ -57,6 +46,7 @@ class TestSecurityPipeline:
 
         # Replace global security manager for tests
         import app.core.security as security_module
+
         security_module._security_manager = self.security
 
         # Roads are pre-seeded by repository initialization (ROAD_A, ROAD_B, ROAD_C)
@@ -64,6 +54,7 @@ class TestSecurityPipeline:
 
         # Create test admin user
         from app.services.authentication import AuthenticationService
+
         self.auth = AuthenticationService(self.repo)
         self.admin_user = self.auth.create_user(
             username="admin",
@@ -73,6 +64,7 @@ class TestSecurityPipeline:
 
         # Create device service
         from app.services.device_service import DeviceService
+
         self.device_service = DeviceService(self.repo)
 
         # Register test devices on ROAD_A (pre-seeded)
@@ -104,13 +96,15 @@ class TestSecurityPipeline:
         """Clean up after tests."""
         self.repo.close()
 
-    def _create_camera_payload(self, device: Device, nonce: str = None, **overrides) -> dict:
+    def _create_camera_payload(
+        self, device: Device, nonce: str | None = None, **overrides
+    ) -> dict:
         """Create a camera reading payload."""
         payload = {
             "reading_id": "r_001",
             "device_id": device.device_id,
             "road_id": device.road_id,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "reading_type": "camera",
             "vehicle_count": 42,
             "nonce": nonce or "test_nonce_123456789012345678901234",  # 32+ chars
@@ -118,13 +112,15 @@ class TestSecurityPipeline:
         payload.update(overrides)
         return payload
 
-    def _create_speed_payload(self, device: Device, nonce: str = None, **overrides) -> dict:
+    def _create_speed_payload(
+        self, device: Device, nonce: str | None = None, **overrides
+    ) -> dict:
         """Create a speed sensor reading payload."""
         payload = {
             "reading_id": "r_001",
             "device_id": device.device_id,
             "road_id": device.road_id,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "reading_type": "speed_sensor",
             "vehicle_count": 42,
             "average_speed": 35.0,
@@ -133,13 +129,15 @@ class TestSecurityPipeline:
         payload.update(overrides)
         return payload
 
-    def _create_light_payload(self, device: Device, nonce: str = None, **overrides) -> dict:
+    def _create_light_payload(
+        self, device: Device, nonce: str | None = None, **overrides
+    ) -> dict:
         """Create a traffic light reading payload."""
         payload = {
             "reading_id": "r_001",
             "device_id": device.device_id,
             "road_id": device.road_id,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "reading_type": "traffic_light",
             "signal_phase": "green",
             "fault_status": False,
@@ -156,7 +154,9 @@ class TestSecurityPipeline:
     def test_camera_reading_success(self):
         """Test successful camera reading processing."""
         payload_dict = self._create_camera_payload(self.camera_device)
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -177,7 +177,9 @@ class TestSecurityPipeline:
     def test_speed_sensor_reading_success(self):
         """Test successful speed sensor reading processing."""
         payload_dict = self._create_speed_payload(self.speed_device)
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.speed_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -199,7 +201,9 @@ class TestSecurityPipeline:
     def test_traffic_light_reading_success(self):
         """Test successful traffic light reading processing."""
         payload_dict = self._create_light_payload(self.light_device)
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.light_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -220,8 +224,12 @@ class TestSecurityPipeline:
 
     def test_replay_attack_rejected(self):
         """Test that replayed nonce is rejected."""
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="replay_nonce_123456789012345678901234")
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="replay_nonce_123456789012345678901234"
+        )
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -248,8 +256,12 @@ class TestSecurityPipeline:
 
     def test_expired_timestamp_rejected(self):
         """Test that expired timestamp is rejected."""
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="expired_nonce_123456789012345678901234")
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="expired_nonce_123456789012345678901234"
+        )
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
 
         # Timestamp older than freshness window (300s)
@@ -269,8 +281,12 @@ class TestSecurityPipeline:
 
     def test_invalid_signature_rejected(self):
         """Test that invalid signature is rejected."""
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="invalid_sig_nonce_123456789012345678901234")
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="invalid_sig_nonce_123456789012345678901234"
+        )
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = "invalid_signature"
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -290,7 +306,9 @@ class TestSecurityPipeline:
         """Test that unknown device is rejected."""
         payload_dict = self._create_camera_payload(self.camera_device)
         payload_dict["device_id"] = "unknown_device"
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, "fake_secret")
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -311,8 +329,12 @@ class TestSecurityPipeline:
         # Revoke the device
         self.device_service.revoke_device(self.admin_user, self.camera_device.device_id)
 
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="revoked_nonce_123456789012345678901234")
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="revoked_nonce_123456789012345678901234"
+        )
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -331,9 +353,13 @@ class TestSecurityPipeline:
     def test_wrong_road_rejected(self):
         """Test that device submitting for wrong road is rejected."""
         # ROAD_B is pre-seeded by repository initialization
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="wrong_road_nonce_123456789012345678901234")
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="wrong_road_nonce_123456789012345678901234"
+        )
         payload_dict["road_id"] = "ROAD_B"  # Device is assigned to ROAD_A
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -351,9 +377,13 @@ class TestSecurityPipeline:
 
     def test_negative_vehicle_count_rejected(self):
         """Test that negative vehicle count is rejected."""
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="neg_count_nonce_123456789012345678901234")
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="neg_count_nonce_123456789012345678901234"
+        )
         payload_dict["vehicle_count"] = -1
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -370,9 +400,13 @@ class TestSecurityPipeline:
 
     def test_excessive_vehicle_count_rejected(self):
         """Test that excessive vehicle count is rejected."""
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="excess_count_nonce_123456789012345678901234")
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="excess_count_nonce_123456789012345678901234"
+        )
         payload_dict["vehicle_count"] = 10001  # Over limit
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -389,9 +423,13 @@ class TestSecurityPipeline:
 
     def test_implausible_speed_rejected(self):
         """Test that implausible speed is rejected."""
-        payload_dict = self._create_speed_payload(self.speed_device, nonce="high_speed_nonce_123456789012345678901234")
+        payload_dict = self._create_speed_payload(
+            self.speed_device, nonce="high_speed_nonce_123456789012345678901234"
+        )
         payload_dict["average_speed"] = 500.0  # Implausible
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.speed_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -408,9 +446,13 @@ class TestSecurityPipeline:
 
     def test_negative_speed_rejected(self):
         """Test that negative speed is rejected."""
-        payload_dict = self._create_speed_payload(self.speed_device, nonce="neg_speed_nonce_123456789012345678901234")
+        payload_dict = self._create_speed_payload(
+            self.speed_device, nonce="neg_speed_nonce_123456789012345678901234"
+        )
         payload_dict["average_speed"] = -10.0
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.speed_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -427,9 +469,13 @@ class TestSecurityPipeline:
 
     def test_invalid_signal_phase_rejected(self):
         """Test that invalid signal phase is rejected."""
-        payload_dict = self._create_light_payload(self.light_device, nonce="bad_phase_nonce_123456789012345678901234")
+        payload_dict = self._create_light_payload(
+            self.light_device, nonce="bad_phase_nonce_123456789012345678901234"
+        )
         payload_dict["signal_phase"] = "purple"  # Invalid
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.light_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -446,9 +492,13 @@ class TestSecurityPipeline:
 
     def test_mismatched_device_id_rejected(self):
         """Test that mismatched device_id in payload is rejected."""
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="mismatch_nonce_123456789012345678901234")
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="mismatch_nonce_123456789012345678901234"
+        )
         payload_dict["device_id"] = "other_device"
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -467,10 +517,14 @@ class TestSecurityPipeline:
 
     def test_mismatched_nonce_rejected(self):
         """Test that mismatched nonce in payload is rejected."""
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="header_nonce_123456789012345678901234")
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="header_nonce_123456789012345678901234"
+        )
         # Sign with different nonce
         payload_dict["nonce"] = "payload_nonce_1234567890123456"
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         # Use header nonce
@@ -491,9 +545,13 @@ class TestSecurityPipeline:
         """Test that oversized payload is rejected."""
         # Create a very large payload
         large_data = "x" * (2 * 1024 * 1024)  # 2 MB
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="large_nonce_123456789012345678901234")
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="large_nonce_123456789012345678901234"
+        )
         payload_dict["extra_data"] = large_data
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -532,7 +590,9 @@ class TestSecurityPipeline:
             "device_id": self.camera_device.device_id,
             # Missing road_id, timestamp, reading_type, vehicle_count, nonce
         }
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         nonce = "missing_fields_nonce_1234567890123456"
@@ -549,8 +609,12 @@ class TestSecurityPipeline:
 
     def test_audit_event_created_on_success(self):
         """Test that audit event is created on successful processing."""
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="audit_success_nonce_123456789012345678901234")
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="audit_success_nonce_123456789012345678901234"
+        )
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -568,8 +632,12 @@ class TestSecurityPipeline:
 
     def test_audit_event_created_on_rejection(self):
         """Test that audit event is created on rejection."""
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="audit_reject_nonce_123456789012345678901234")
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="audit_reject_nonce_123456789012345678901234"
+        )
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = "invalid_signature"
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -588,8 +656,12 @@ class TestSecurityPipeline:
 
     def test_reading_persisted_and_encrypted(self):
         """Test that reading is persisted and encrypted."""
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="persist_nonce_123456789012345678901234")
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="persist_nonce_123456789012345678901234"
+        )
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]
@@ -612,14 +684,20 @@ class TestSecurityPipeline:
 
         # Verify it's encrypted (not plaintext)
         assert saved_reading.encrypted_data is not None
-        assert b"vehicle_count" not in saved_reading.encrypted_data  # Should be encrypted
+        assert (
+            b"vehicle_count" not in saved_reading.encrypted_data
+        )  # Should be encrypted
 
     def test_device_last_seen_updated(self):
         """Test that device last_seen is updated after successful processing."""
         original_last_seen = self.camera_device.last_seen
 
-        payload_dict = self._create_camera_payload(self.camera_device, nonce="last_seen_nonce_123456789012345678901234")
-        payload = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+        payload_dict = self._create_camera_payload(
+            self.camera_device, nonce="last_seen_nonce_123456789012345678901234"
+        )
+        payload = json.dumps(
+            payload_dict, sort_keys=True, separators=(",", ":")
+        ).encode()
         signature = self._sign_payload(payload_dict, self.camera_device.secret_key)
         timestamp = time.time()
         nonce = payload_dict["nonce"]

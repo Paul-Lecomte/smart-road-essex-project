@@ -4,37 +4,33 @@ SmartRoad Command-Line Interface.
 Provides terminal access using the same authentication and permissions as the dashboard.
 """
 
-import sys
 import json
-from datetime import datetime
-from getpass import getpass
-from typing import Optional
+import sys
+from datetime import UTC, datetime, timedelta
 
 import click
 from tabulate import tabulate
 
 from app.core.config import get_settings
+from app.models.audit_event import AuditEventType
+from app.models.user import User, UserRole
 from app.repositories.sqlite_repository import SQLiteRepository
+from app.services.advisory_service import get_advisory_service
 from app.services.authentication import get_authentication_service
 from app.services.authorization import get_authorization_service
-from app.services.traffic_engine import get_traffic_engine
-from app.services.advisory_service import get_advisory_service
 from app.services.retention_service import get_retention_service
-from app.services.audit_service import get_audit_service
-from app.models.user import User, UserRole, UserStatus
-from app.models.device import Device, DeviceType, DeviceStatus
-from app.models.audit_event import AuditEventType, AuditEventSeverity
+from app.services.traffic_engine import get_traffic_engine
 
 
 class CLIContext:
     """Holds CLI state."""
 
     def __init__(self):
-        self.repository: Optional[SQLiteRepository] = None
+        self.repository: SQLiteRepository | None = None
         self.auth_service = None
         self.authz_service = None
-        self.current_user: Optional[User] = None
-        self.current_token: Optional[str] = None
+        self.current_user: User | None = None
+        self.current_token: str | None = None
 
 
 ctx = CLIContext()
@@ -59,7 +55,7 @@ def require_login() -> bool:
     return True
 
 
-def require_permission(permission: str, road_id: str = None) -> bool:
+def require_permission(permission: str, road_id: str | None = None) -> bool:
     """Check if current user has permission."""
     if not require_login():
         return False
@@ -84,7 +80,6 @@ def require_road_access(road_id: str) -> bool:
 @click.group()
 def main():
     """SmartRoad CLI - Secure Traffic Advisory System"""
-    pass
 
 
 @main.command()
@@ -92,14 +87,14 @@ def main():
 @click.option("--password", prompt="Password", hide_input=True, help="Password")
 def login(username: str, password: str):
     """Log in to SmartRoad."""
-    repo = init_repository()
+    init_repository()
 
     try:
         user, token = ctx.auth_service.authenticate_user(username, password)
         ctx.current_user = user
         ctx.current_token = token
         click.echo(f"✅ Login successful. Welcome, {user.username} ({user.role.value})")
-    except Exception as e:
+    except (ValueError, KeyError) as e:
         click.echo(f"❌ Login failed: {e}")
         sys.exit(1)
 
@@ -128,7 +123,8 @@ def roads():
         accessible_roads = all_roads
     else:
         accessible_roads = [
-            r for r in all_roads
+            r
+            for r in all_roads
             if ctx.authz_service.can_access_road(ctx.current_user, r.road_id)
         ]
 
@@ -138,13 +134,17 @@ def roads():
 
     table = []
     for road in accessible_roads:
-        table.append([
-            road.road_id,
-            road.name,
-            len(road.device_ids),
-        ])
+        table.append(
+            [
+                road.road_id,
+                road.name,
+                len(road.device_ids),
+            ]
+        )
 
-    click.echo(tabulate(table, headers=["Road ID", "Name", "Devices"], tablefmt="simple"))
+    click.echo(
+        tabulate(table, headers=["Road ID", "Name", "Devices"], tablefmt="simple")
+    )
 
 
 @main.command()
@@ -178,14 +178,21 @@ def road(road_id: str):
     for device_id, data in road_data.get("devices", {}).items():
         device = data.get("device")
         latest = data.get("latest_reading")
-        click.echo(f"  - {device_id} ({device.device_type.value if device else 'Unknown'}): ", nl=False)
+        click.echo(
+            f"  - {device_id} ({device.device_type.value if device else 'Unknown'}): ",
+            nl=False,
+        )
         if latest:
             if latest.reading_type.value == "camera":
                 click.echo(f"Vehicle Count: {latest.vehicle_count}")
             elif latest.reading_type.value == "speed_sensor":
-                click.echo(f"Avg Speed: {latest.average_speed:.1f} km/h, Vehicles: {latest.vehicle_count}")
+                click.echo(
+                    f"Avg Speed: {latest.average_speed:.1f} km/h, Vehicles: {latest.vehicle_count}"
+                )
             elif latest.reading_type.value == "traffic_light":
-                click.echo(f"Phase: {latest.signal_phase}, Fault: {latest.fault_status}")
+                click.echo(
+                    f"Phase: {latest.signal_phase}, Fault: {latest.fault_status}"
+                )
         else:
             click.echo("No readings")
 
@@ -239,15 +246,23 @@ def readings(road_id: str, limit: int):
 
     table = []
     for r in readings:
-        table.append([
-            r.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
-            r.device_id,
-            r.reading_type.value,
-            r.vehicle_count if r.vehicle_count is not None else "N/A",
-            f"{r.average_speed:.1f}" if r.average_speed is not None else "N/A",
-        ])
+        table.append(
+            [
+                r.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                r.device_id,
+                r.reading_type.value,
+                r.vehicle_count if r.vehicle_count is not None else "N/A",
+                f"{r.average_speed:.1f}" if r.average_speed is not None else "N/A",
+            ]
+        )
 
-    click.echo(tabulate(table, headers=["Time", "Device", "Type", "Vehicles", "Speed (km/h)"], tablefmt="simple"))
+    click.echo(
+        tabulate(
+            table,
+            headers=["Time", "Device", "Type", "Vehicles", "Speed (km/h)"],
+            tablefmt="simple",
+        )
+    )
 
 
 @main.command()
@@ -265,16 +280,24 @@ def devices():
 
     table = []
     for d in devices:
-        table.append([
-            d.device_id,
-            d.device_type.value,
-            d.road_id,
-            d.status.value,
-            d.registered_at.strftime("%Y-%m-%d") if d.registered_at else "N/A",
-            d.last_seen.strftime("%Y-%m-%d %H:%M") if d.last_seen else "Never",
-        ])
+        table.append(
+            [
+                d.device_id,
+                d.device_type.value,
+                d.road_id,
+                d.status.value,
+                d.registered_at.strftime("%Y-%m-%d") if d.registered_at else "N/A",
+                d.last_seen.strftime("%Y-%m-%d %H:%M") if d.last_seen else "Never",
+            ]
+        )
 
-    click.echo(tabulate(table, headers=["Device ID", "Type", "Road", "Status", "Registered", "Last Seen"], tablefmt="simple"))
+    click.echo(
+        tabulate(
+            table,
+            headers=["Device ID", "Type", "Road", "Status", "Registered", "Last Seen"],
+            tablefmt="simple",
+        )
+    )
 
 
 @main.command()
@@ -288,7 +311,7 @@ def events(limit: int, hours: int, event_type: str, actor: str):
         return
 
     repo = init_repository()
-    since = datetime.utcnow() - timedelta(hours=hours)
+    since = datetime.now(UTC) - timedelta(hours=hours)
 
     event_type_enum = None
     if event_type:
@@ -311,16 +334,30 @@ def events(limit: int, hours: int, event_type: str, actor: str):
 
     table = []
     for e in events:
-        severity_icon = {"INFO": "ℹ️", "WARNING": "⚠️", "CRITICAL": "🚨"}.get(e.severity.value, "")
-        table.append([
-            e.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
-            e.event_type.value,
-            f"{severity_icon} {e.severity.value}",
-            f"{e.actor_id} ({e.actor_type})",
-            e.description[:60] + "..." if len(e.description) > 60 else e.description,
-        ])
+        severity_icon = {"INFO": "ℹ️", "WARNING": "⚠️", "CRITICAL": "🚨"}.get(
+            e.severity.value, ""
+        )
+        table.append(
+            [
+                e.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                e.event_type.value,
+                f"{severity_icon} {e.severity.value}",
+                f"{e.actor_id} ({e.actor_type})",
+                (
+                    e.description[:60] + "..."
+                    if len(e.description) > 60
+                    else e.description
+                ),
+            ]
+        )
 
-    click.echo(tabulate(table, headers=["Time", "Type", "Severity", "Actor", "Description"], tablefmt="simple"))
+    click.echo(
+        tabulate(
+            table,
+            headers=["Time", "Type", "Severity", "Actor", "Description"],
+            tablefmt="simple",
+        )
+    )
 
 
 @main.command()
@@ -336,7 +373,7 @@ def export_user_data(user_id: str):
     try:
         data = retention_service.export_user_data(user_id)
         click.echo(json.dumps(data, indent=2, default=str))
-    except Exception as e:
+    except (ValueError, KeyError, RuntimeError) as e:
         click.echo(f"Error: {e}")
         sys.exit(1)
 
@@ -362,7 +399,7 @@ def delete_user_data(user_id: str, confirm: bool):
             click.echo(f"User {user_id} data deleted.")
         else:
             click.echo(f"User {user_id} not found.")
-    except Exception as e:
+    except (ValueError, KeyError, RuntimeError) as e:
         click.echo(f"Error: {e}")
         sys.exit(1)
 
@@ -406,11 +443,14 @@ def status():
         accessible_roads = all_roads
     else:
         accessible_roads = [
-            r for r in all_roads
+            r
+            for r in all_roads
             if ctx.authz_service.can_access_road(ctx.current_user, r.road_id)
         ]
 
-    click.echo(f"\n🚦 SmartRoad Status - User: {ctx.current_user.username} ({ctx.current_user.role.value})")
+    click.echo(
+        f"\n🚦 SmartRoad Status - User: {ctx.current_user.username} ({ctx.current_user.role.value})"
+    )
     click.echo(f"Accessible Roads: {len(accessible_roads)}")
 
     congestion = 0
@@ -437,7 +477,9 @@ def status():
         advisory = advisory_service.get_latest_advisory(road.road_id)
         if advisory:
             expired = " ⚠️ EXPIRED" if advisory.is_expired() else ""
-            click.echo(f"  {road.road_id}: {advisory.status.value}{expired} - {advisory.message}")
+            click.echo(
+                f"  {road.road_id}: {advisory.status.value}{expired} - {advisory.message}"
+            )
         else:
             click.echo(f"  {road.road_id}: No advisory")
 

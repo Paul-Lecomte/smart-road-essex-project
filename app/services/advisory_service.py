@@ -6,12 +6,11 @@ Converts traffic engine results into structured, signed road-level advisories.
 
 import secrets
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Set
+from types import MappingProxyType
 
 from app.core.config import get_settings
 from app.core.security import get_security_manager
 from app.models.advisory import Advisory, AdvisoryStatus
-from app.models.reading import Reading
 from app.repositories.repository import SmartRoadRepository
 from app.services.traffic_engine import TrafficEngine, get_traffic_engine
 
@@ -24,12 +23,14 @@ class AdvisoryService:
     signed advisories with expiration and freshness guarantees.
     """
 
-    # Advisory messages per status
-    STATUS_MESSAGES = {
-        AdvisoryStatus.NORMAL: "Traffic flowing normally.",
-        AdvisoryStatus.CONGESTION_REVIEW: "Traffic conditions require review.",
-        AdvisoryStatus.NO_DATA: "No recent traffic data available.",
-    }
+    # Advisory messages per status (immutable)
+    STATUS_MESSAGES = MappingProxyType(
+        {
+            AdvisoryStatus.NORMAL: "Traffic flowing normally.",
+            AdvisoryStatus.CONGESTION_REVIEW: "Traffic conditions require review.",
+            AdvisoryStatus.NO_DATA: "No recent traffic data available.",
+        }
+    )
 
     # Default advisory validity period (seconds)
     DEFAULT_ADVISORY_TTL = 300  # 5 minutes
@@ -107,7 +108,7 @@ class AdvisoryService:
 
         return signed_advisory
 
-    def generate_all_advisories(self) -> List[Advisory]:
+    def generate_all_advisories(self) -> list[Advisory]:
         """
         Generate advisories for all active roads.
 
@@ -122,7 +123,7 @@ class AdvisoryService:
                 advisories.append(advisory)
         return advisories
 
-    def get_advisory(self, advisory_id: str) -> Optional[Advisory]:
+    def get_advisory(self, advisory_id: str) -> Advisory | None:
         """
         Retrieve an advisory by ID.
 
@@ -134,7 +135,7 @@ class AdvisoryService:
         """
         return self._repository.get_advisory(advisory_id)
 
-    def get_latest_advisory(self, road_id: str) -> Optional[Advisory]:
+    def get_latest_advisory(self, road_id: str) -> Advisory | None:
         """
         Get the latest advisory for a road.
 
@@ -163,9 +164,11 @@ class AdvisoryService:
         # Verify signature
         canonical = advisory.to_canonical_dict()
         canonical_bytes = self._security.canonicalize_payload(canonical)
-        return self._security.verify_advisory_signature(canonical_bytes, advisory.signature)
+        return self._security.verify_advisory_signature(
+            canonical_bytes, advisory.signature
+        )
 
-    def get_valid_advisories(self) -> List[Advisory]:
+    def get_valid_advisories(self) -> list[Advisory]:
         """
         Get all non-expired advisories.
 
@@ -175,7 +178,9 @@ class AdvisoryService:
         all_advisories = []
         for road in self._repository.list_roads():
             if road.active:
-                advisories = self._repository.get_road_advisories(road.road_id, limit=10)
+                advisories = self._repository.get_road_advisories(
+                    road.road_id, limit=10
+                )
                 for adv in advisories:
                     if not adv.is_expired():
                         all_advisories.append(adv)
@@ -205,7 +210,7 @@ class AdvisoryService:
 
 
 # Global advisory service instance
-_advisory_service: Optional[AdvisoryService] = None
+_advisory_service: AdvisoryService | None = None
 
 
 def get_advisory_service(
@@ -229,6 +234,7 @@ def get_advisory_service(
     if _advisory_service is None:
         if repository is None:
             from app.core.exceptions import ConfigurationError
+
             raise ConfigurationError("Repository required for first initialization")
         _advisory_service = AdvisoryService(repository, traffic_engine)
     return _advisory_service

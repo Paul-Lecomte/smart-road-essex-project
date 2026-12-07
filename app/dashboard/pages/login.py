@@ -4,8 +4,8 @@ Login page for Streamlit dashboard.
 
 import streamlit as st
 
-from app.services.authentication import AuthenticationService
 from app.dashboard.components.auth import login
+from app.services.authentication import AuthenticationService
 
 
 def render_login_page(auth_service: AuthenticationService) -> None:
@@ -16,7 +16,7 @@ def render_login_page(auth_service: AuthenticationService) -> None:
         auth_service: Authentication service instance.
     """
     # Center the login form
-    col1, col2, col3 = st.columns([1, 2, 1])
+    _col1, col2, _col3 = st.columns([1, 2, 1])
 
     with col2:
         st.title("🚦 SmartRoad")
@@ -27,7 +27,9 @@ def render_login_page(auth_service: AuthenticationService) -> None:
 
         with st.form("login_form"):
             username = st.text_input("Username", placeholder="Enter your username")
-            password = st.text_input("Password", type="password", placeholder="Enter your password")
+            password = st.text_input(
+                "Password", type="password", placeholder="Enter your password"
+            )
             submitted = st.form_submit_button("Login", use_container_width=True)
 
             if submitted:

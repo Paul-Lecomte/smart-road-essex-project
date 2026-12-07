@@ -2,9 +2,9 @@
 Authentication components for Streamlit dashboard.
 """
 
+from datetime import UTC, datetime
+
 import streamlit as st
-from datetime import datetime
-from typing import Optional
 
 from app.models.user import User, UserRole
 from app.services.authentication import AuthenticationService
@@ -54,17 +54,19 @@ def check_authentication(auth_service: AuthenticationService) -> bool:
     return True
 
 
-def get_current_user() -> Optional[User]:
+def get_current_user() -> User | None:
     """Get the currently authenticated user."""
     return st.session_state.get("user")
 
 
-def get_current_token() -> Optional[str]:
+def get_current_token() -> str | None:
     """Get the current session token."""
     return st.session_state.get("token")
 
 
-def login(username: str, password: str, auth_service: AuthenticationService) -> tuple[bool, str]:
+def login(
+    username: str, password: str, auth_service: AuthenticationService
+) -> tuple[bool, str]:
     """
     Attempt to log in a user.
 
@@ -81,9 +83,9 @@ def login(username: str, password: str, auth_service: AuthenticationService) -> 
         st.session_state.authenticated = True
         st.session_state.user = user
         st.session_state.token = token
-        st.session_state.token_expiry = datetime.utcnow()
+        st.session_state.token_expiry = datetime.now(UTC)
         return True, "Login successful"
-    except Exception as e:
+    except (ValueError, KeyError, RuntimeError) as e:
         return False, str(e)
 
 
@@ -100,7 +102,9 @@ def logout() -> None:
     st.session_state.token_expiry = None
 
 
-def has_permission(permission: str, authz_service, user: User, road_id: str = None) -> bool:
+def has_permission(
+    permission: str, authz_service, user: User, road_id: str | None = None
+) -> bool:
     """
     Check if user has a specific permission.
 
@@ -145,4 +149,6 @@ def get_accessible_roads(user: User, authz_service, all_roads: list) -> list:
     """
     if user.role == UserRole.ADMIN:
         return all_roads
-    return [road for road in all_roads if can_access_road(user, road.road_id, authz_service)]
+    return [
+        road for road in all_roads if can_access_road(user, road.road_id, authz_service)
+    ]

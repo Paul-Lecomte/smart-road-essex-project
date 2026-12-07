@@ -5,11 +5,10 @@ Implements data retention, archival, and deletion policies per GDPR
 and operational requirements.
 """
 
-from datetime import datetime, timedelta
-from typing import List, Optional
+from datetime import UTC, datetime, timedelta
 
 from app.core.config import get_settings
-from app.models.audit_event import AuditEvent, AuditEventType, AuditEventSeverity
+from app.models.audit_event import AuditEventSeverity, AuditEventType
 from app.repositories.repository import SmartRoadRepository
 from app.services.audit_service import AuditService, get_audit_service
 
@@ -59,7 +58,9 @@ class RetentionService:
 
         try:
             # Archive old readings (older than 7 days)
-            archive_before = datetime.utcnow() - timedelta(days=self._settings.retention_raw_readings_days)
+            archive_before = datetime.now(UTC) - timedelta(
+                days=self._settings.retention_raw_readings_days
+            )
             archived = self._repository.archive_old_readings(archive_before)
             results["archived_count"] = archived
 
@@ -68,15 +69,20 @@ class RetentionService:
                     event_type=AuditEventType.DATA_ARCHIVED,
                     description=f"Archived {archived} readings older than {self._settings.retention_raw_readings_days} days",
                     severity=AuditEventSeverity.INFO,
-                    metadata={"count": archived, "archive_before": archive_before.isoformat()},
+                    metadata={
+                        "count": archived,
+                        "archive_before": archive_before.isoformat(),
+                    },
                 )
 
-        except Exception as e:
+        except (ValueError, KeyError, RuntimeError) as e:
             results["errors"].append(f"Archival failed: {e}")
 
         try:
             # Delete archived readings (older than 30 days archived)
-            delete_before = datetime.utcnow() - timedelta(days=self._settings.retention_archived_days)
+            delete_before = datetime.now(UTC) - timedelta(
+                days=self._settings.retention_archived_days
+            )
             deleted = self._repository.delete_archived_readings(delete_before)
             results["deleted_count"] = deleted
 
@@ -85,10 +91,13 @@ class RetentionService:
                     event_type=AuditEventType.DATA_DELETED,
                     description=f"Deleted {deleted} archived readings older than {self._settings.retention_archived_days} days",
                     severity=AuditEventSeverity.INFO,
-                    metadata={"count": deleted, "delete_before": delete_before.isoformat()},
+                    metadata={
+                        "count": deleted,
+                        "delete_before": delete_before.isoformat(),
+                    },
                 )
 
-        except Exception as e:
+        except (ValueError, KeyError, RuntimeError) as e:
             results["errors"].append(f"Deletion failed: {e}")
 
         return results
@@ -140,7 +149,7 @@ class RetentionService:
         Returns:
             Dictionary with counts by age brackets.
         """
-        now = datetime.utcnow()
+        datetime.now(UTC)
         stats = {}
 
         # Count readings by age brackets
@@ -177,7 +186,6 @@ class RetentionService:
         Returns:
             Dictionary with user data.
         """
-        from app.models.user import User
 
         user = self._repository.get_user(user_id)
         if not user:
@@ -203,7 +211,7 @@ class RetentionService:
                 "created_at": user.created_at.isoformat() if user.created_at else None,
                 "last_login": user.last_login.isoformat() if user.last_login else None,
             },
-            "exported_at": datetime.utcnow().isoformat(),
+            "exported_at": datetime.now(UTC).isoformat(),
         }
 
     def delete_user_data(self, user_id: str, confirm: bool = False) -> bool:
@@ -248,6 +256,7 @@ class RetentionService:
             Number of sessions purged.
         """
         from app.services.authentication import get_authentication_service
+
         auth_service = get_authentication_service(self._repository)
         purged = auth_service.cleanup_expired_sessions()
 
@@ -263,7 +272,7 @@ class RetentionService:
 
 
 # Global retention service instance
-_retention_service: Optional[RetentionService] = None
+_retention_service: RetentionService | None = None
 
 
 def get_retention_service(
@@ -287,6 +296,7 @@ def get_retention_service(
     if _retention_service is None:
         if repository is None:
             from app.core.exceptions import ConfigurationError
+
             raise ConfigurationError("Repository required for first initialization")
         _retention_service = RetentionService(repository, audit_service)
     return _retention_service

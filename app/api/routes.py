@@ -2,63 +2,57 @@
 FastAPI routes for SmartRoad API.
 """
 
-from typing import List, Optional
-from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
+from datetime import UTC, datetime
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+
+from app.api.dependencies import (
+    get_auth_service,
+    get_authz_service,
+    get_current_device,
+    get_current_user,
+    get_device_service_dep,
+    get_repository,
+    require_admin,
+    require_auditor_or_above,
+    require_operator_or_admin,
+    require_road_access,
+)
 from app.api.schemas import (
-    CameraReadingRequest,
-    SpeedSensorReadingRequest,
-    TrafficLightReadingRequest,
-    ReadingSubmissionResponse,
     AdvisoryResponse,
-    ReadingsListResponse,
-    ReadingResponse,
-    AuditEventsListResponse,
     AuditEventResponse,
+    AuditEventsListResponse,
+    DeviceListResponse,
     DeviceRegistrationRequest,
     DeviceRegistrationResponse,
     DeviceResponse,
-    DeviceListResponse,
+    ErrorResponse,
+    HealthResponse,
+    ReadingResponse,
+    ReadingsListResponse,
+    ReadingSubmissionResponse,
     UserLoginRequest,
     UserLoginResponse,
     UserResponse,
-    ErrorResponse,
-    HealthResponse,
 )
-from app.api.dependencies import (
-    get_current_device,
-    get_current_user,
-    get_optional_user,
-    require_admin,
-    require_operator_or_admin,
-    require_auditor_or_above,
-    require_road_access,
-    get_repository,
-    get_auth_service,
-    get_authz_service,
-    get_device_service,
-)
-from app.models.device import Device, DeviceType, DeviceStatus
+from app.core.exceptions import DeviceError
+from app.core.security import get_security_manager
+from app.models.audit_event import AuditEventType
+from app.models.device import Device, DeviceType
 from app.models.user import User, UserRole
-from app.models.reading import Reading, ReadingType
-from app.models.audit_event import AuditEvent, AuditEventType
 from app.repositories.repository import SmartRoadRepository
+from app.services.advisory_service import get_advisory_service
 from app.services.authentication import AuthenticationService
-from app.services.authorization import AuthorizationService
 from app.services.device_service import DeviceService
 from app.services.security_pipeline import get_security_pipeline
-from app.services.traffic_engine import get_traffic_engine
-from app.services.advisory_service import get_advisory_service
-from app.core.security import get_security_manager
-from app.core.config import get_settings
-
 
 # Create router with version prefix
 router = APIRouter(prefix="/api/v1")
 
 
 # ===== Health Check =====
+
 
 @router.get(
     "/health",
@@ -72,11 +66,12 @@ async def health_check():
         status="healthy",
         service="SmartRoad",
         version="1.0.0",
-        timestamp=datetime.utcnow().isoformat(),
+        timestamp=datetime.now(UTC).isoformat(),
     )
 
 
 # ===== Device Reading Submission =====
+
 
 @router.post(
     "/devices/readings",
@@ -97,8 +92,8 @@ async def health_check():
 )
 async def submit_reading(
     request: Request,
-    device: Device = Depends(get_current_device),
-    repo: SmartRoadRepository = Depends(get_repository),
+    device: Annotated[Device, Depends(get_current_device)],
+    repo: Annotated[SmartRoadRepository, Depends(get_repository)],
 ):
     """
     Submit a sensor reading from a registered device.
@@ -144,6 +139,7 @@ async def submit_reading(
 
 # ===== Advisory Endpoints =====
 
+
 @router.get(
     "/roads/{road_id}/advisory",
     response_model=AdvisoryResponse,
@@ -158,8 +154,8 @@ async def submit_reading(
 )
 async def get_road_advisory(
     road_id: str,
-    user: User = Depends(require_road_access),
-    repo: SmartRoadRepository = Depends(get_repository),
+    user: Annotated[User, Depends(require_road_access)],
+    repo: Annotated[SmartRoadRepository, Depends(get_repository)],
 ):
     """
     Get the latest traffic advisory for a specific road.
@@ -219,8 +215,8 @@ async def get_road_advisory(
 )
 async def generate_road_advisory(
     road_id: str,
-    user: User = Depends(require_operator_or_admin),
-    repo: SmartRoadRepository = Depends(get_repository),
+    user: Annotated[User, Depends(require_operator_or_admin)],
+    repo: Annotated[SmartRoadRepository, Depends(get_repository)],
 ):
     """
     Generate a fresh traffic advisory for a specific road.
@@ -264,15 +260,15 @@ async def generate_road_advisory(
 
 @router.get(
     "/roads/{road_id}/advisories",
-    response_model=List[AdvisoryResponse],
+    response_model=list[AdvisoryResponse],
     tags=["Advisories"],
     summary="Get advisory history for a road",
 )
 async def get_road_advisories(
     road_id: str,
-    limit: int = Query(default=10, ge=1, le=100),
-    user: User = Depends(require_road_access),
-    repo: SmartRoadRepository = Depends(get_repository),
+    user: Annotated[User, Depends(require_road_access)],
+    repo: Annotated[SmartRoadRepository, Depends(get_repository)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
 ):
     """Get advisory history for a road."""
     road = repo.get_road(road_id)
@@ -304,6 +300,7 @@ async def get_road_advisories(
 
 # ===== Reading Endpoints =====
 
+
 @router.get(
     "/roads/{road_id}/readings",
     response_model=ReadingsListResponse,
@@ -318,11 +315,11 @@ async def get_road_advisories(
 )
 async def get_road_readings(
     road_id: str,
-    limit: int = Query(default=100, ge=1, le=1000),
-    offset: int = Query(default=0, ge=0),
-    since: Optional[str] = Query(default=None, description="ISO 8601 timestamp"),
-    user: User = Depends(require_operator_or_admin),
-    repo: SmartRoadRepository = Depends(get_repository),
+    user: Annotated[User, Depends(require_operator_or_admin)],
+    repo: Annotated[SmartRoadRepository, Depends(get_repository)],
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    since: Annotated[str | None, Query(description="ISO 8601 timestamp")] = None,
 ):
     """
     Get sensor readings for a road.
@@ -350,7 +347,7 @@ async def get_road_readings(
     since_dt = None
     if since:
         try:
-            since_dt = datetime.fromisoformat(since.replace("Z", "+00:00"))
+            since_dt = datetime.fromisoformat(since)
         except ValueError:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -366,29 +363,31 @@ async def get_road_readings(
 
     for r in readings[offset:]:
         # Try to decrypt if encrypted
-        decrypted_data = None
         if r.encrypted_data:
             try:
-                decrypted_data = security.decrypt_reading(r.encrypted_data)
-            except Exception:
-                pass  # If decryption fails, return what we have
+                security.decrypt_reading(r.encrypted_data)
+            except (ValueError, TypeError):
+                # If decryption fails, return what we have
+                pass
 
-        response_readings.append(ReadingResponse(
-            reading_id=r.reading_id,
-            device_id=r.device_id,
-            road_id=r.road_id,
-            timestamp=r.timestamp.isoformat() if r.timestamp else "",
-            reading_type=r.reading_type.value,
-            vehicle_count=r.vehicle_count,
-            average_speed=r.average_speed,
-            speed_vehicle_count=r.speed_vehicle_count,
-            signal_phase=r.signal_phase,
-            fault_status=r.fault_status,
-            nonce=r.nonce,
-            signature=r.signature,
-            received_at=r.received_at.isoformat() if r.received_at else "",
-            processed=r.processed,
-        ))
+        response_readings.append(
+            ReadingResponse(
+                reading_id=r.reading_id,
+                device_id=r.device_id,
+                road_id=r.road_id,
+                timestamp=r.timestamp.isoformat() if r.timestamp else "",
+                reading_type=r.reading_type.value,
+                vehicle_count=r.vehicle_count,
+                average_speed=r.average_speed,
+                speed_vehicle_count=r.speed_vehicle_count,
+                signal_phase=r.signal_phase,
+                fault_status=r.fault_status,
+                nonce=r.nonce,
+                signature=r.signature,
+                received_at=r.received_at.isoformat() if r.received_at else "",
+                processed=r.processed,
+            )
+        )
 
     return ReadingsListResponse(
         readings=response_readings,
@@ -406,11 +405,11 @@ async def get_road_readings(
 )
 async def get_device_readings(
     device_id: str,
-    limit: int = Query(default=100, ge=1, le=1000),
-    offset: int = Query(default=0, ge=0),
-    since: Optional[str] = Query(default=None),
-    user: User = Depends(require_operator_or_admin),
-    repo: SmartRoadRepository = Depends(get_repository),
+    user: Annotated[User, Depends(require_operator_or_admin)],
+    repo: Annotated[SmartRoadRepository, Depends(get_repository)],
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    since: Annotated[str | None, Query()] = None,
 ):
     """Get readings from a specific device."""
     device = repo.get_device(device_id)
@@ -422,7 +421,9 @@ async def get_device_readings(
 
     # Check road access for operators
     authz = get_authz_service()
-    if user.role == UserRole.OPERATOR and not authz.can_access_road(user, device.road_id):
+    if user.role == UserRole.OPERATOR and not authz.can_access_road(
+        user, device.road_id
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Access denied for device {device_id}",
@@ -431,7 +432,7 @@ async def get_device_readings(
     since_dt = None
     if since:
         try:
-            since_dt = datetime.fromisoformat(since.replace("Z", "+00:00"))
+            since_dt = datetime.fromisoformat(since)
         except ValueError:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -440,26 +441,28 @@ async def get_device_readings(
 
     readings = repo.get_device_readings(device_id, since=since_dt, limit=limit)
 
-    security = get_security_manager()
+    get_security_manager()
     response_readings = []
 
     for r in readings[offset:]:
-        response_readings.append(ReadingResponse(
-            reading_id=r.reading_id,
-            device_id=r.device_id,
-            road_id=r.road_id,
-            timestamp=r.timestamp.isoformat() if r.timestamp else "",
-            reading_type=r.reading_type.value,
-            vehicle_count=r.vehicle_count,
-            average_speed=r.average_speed,
-            speed_vehicle_count=r.speed_vehicle_count,
-            signal_phase=r.signal_phase,
-            fault_status=r.fault_status,
-            nonce=r.nonce,
-            signature=r.signature,
-            received_at=r.received_at.isoformat() if r.received_at else "",
-            processed=r.processed,
-        ))
+        response_readings.append(
+            ReadingResponse(
+                reading_id=r.reading_id,
+                device_id=r.device_id,
+                road_id=r.road_id,
+                timestamp=r.timestamp.isoformat() if r.timestamp else "",
+                reading_type=r.reading_type.value,
+                vehicle_count=r.vehicle_count,
+                average_speed=r.average_speed,
+                speed_vehicle_count=r.speed_vehicle_count,
+                signal_phase=r.signal_phase,
+                fault_status=r.fault_status,
+                nonce=r.nonce,
+                signature=r.signature,
+                received_at=r.received_at.isoformat() if r.received_at else "",
+                processed=r.processed,
+            )
+        )
 
     return ReadingsListResponse(
         readings=response_readings,
@@ -470,6 +473,7 @@ async def get_device_readings(
 
 
 # ===== Audit Event Endpoints =====
+
 
 @router.get(
     "/admin/events",
@@ -483,13 +487,13 @@ async def get_device_readings(
     },
 )
 async def get_audit_events(
-    limit: int = Query(default=100, ge=1, le=1000),
-    offset: int = Query(default=0, ge=0),
-    event_type: Optional[str] = Query(default=None),
-    actor_id: Optional[str] = Query(default=None),
-    since: Optional[str] = Query(default=None),
-    user: User = Depends(require_auditor_or_above),
-    repo: SmartRoadRepository = Depends(get_repository),
+    user: Annotated[User, Depends(require_auditor_or_above)],
+    repo: Annotated[SmartRoadRepository, Depends(get_repository)],
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    event_type: Annotated[str | None, Query()] = None,
+    actor_id: Annotated[str | None, Query()] = None,
+    since: Annotated[str | None, Query()] = None,
 ):
     """
     Get audit events with filtering.
@@ -499,7 +503,7 @@ async def get_audit_events(
     since_dt = None
     if since:
         try:
-            since_dt = datetime.fromisoformat(since.replace("Z", "+00:00"))
+            since_dt = datetime.fromisoformat(since)
         except ValueError:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -553,6 +557,7 @@ async def get_audit_events(
 
 # ===== Device Management Endpoints =====
 
+
 @router.post(
     "/admin/devices",
     response_model=DeviceRegistrationResponse,
@@ -568,8 +573,8 @@ async def get_audit_events(
 )
 async def register_device(
     request: DeviceRegistrationRequest,
-    user: User = Depends(require_admin),
-    device_service: DeviceService = Depends(get_device_service),
+    user: Annotated[User, Depends(require_admin)],
+    device_service: Annotated[DeviceService, Depends(get_device_service_dep)],
 ):
     """
     Register a new sensor device.
@@ -600,7 +605,9 @@ async def register_device(
             secret_key=device.secret_key,
             name=device.name,
             description=device.description,
-            registered_at=device.registered_at.isoformat() if device.registered_at else "",
+            registered_at=(
+                device.registered_at.isoformat() if device.registered_at else ""
+            ),
         )
 
     except DeviceError as e:
@@ -617,8 +624,8 @@ async def register_device(
     summary="List all devices",
 )
 async def list_devices(
-    user: User = Depends(require_operator_or_admin),
-    repo: SmartRoadRepository = Depends(get_repository),
+    user: Annotated[User, Depends(require_operator_or_admin)],
+    repo: Annotated[SmartRoadRepository, Depends(get_repository)],
 ):
     """List all registered devices (without secrets)."""
     devices = repo.list_devices()
@@ -634,7 +641,9 @@ async def list_devices(
                 description=d.description,
                 registered_at=d.registered_at.isoformat() if d.registered_at else "",
                 last_seen=d.last_seen.isoformat() if d.last_seen else None,
-                key_rotated_at=d.key_rotated_at.isoformat() if d.key_rotated_at else None,
+                key_rotated_at=(
+                    d.key_rotated_at.isoformat() if d.key_rotated_at else None
+                ),
             )
             for d in devices
         ],
@@ -650,8 +659,8 @@ async def list_devices(
 )
 async def get_device(
     device_id: str,
-    user: User = Depends(require_operator_or_admin),
-    repo: SmartRoadRepository = Depends(get_repository),
+    user: Annotated[User, Depends(require_operator_or_admin)],
+    repo: Annotated[SmartRoadRepository, Depends(get_repository)],
 ):
     """Get device details (without secret)."""
     device = repo.get_device(device_id)
@@ -663,7 +672,9 @@ async def get_device(
 
     # Check road access for operators
     authz = get_authz_service()
-    if user.role == UserRole.OPERATOR and not authz.can_access_road(user, device.road_id):
+    if user.role == UserRole.OPERATOR and not authz.can_access_road(
+        user, device.road_id
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Access denied for device {device_id}",
@@ -678,7 +689,9 @@ async def get_device(
         description=device.description,
         registered_at=device.registered_at.isoformat() if device.registered_at else "",
         last_seen=device.last_seen.isoformat() if device.last_seen else None,
-        key_rotated_at=device.key_rotated_at.isoformat() if device.key_rotated_at else None,
+        key_rotated_at=(
+            device.key_rotated_at.isoformat() if device.key_rotated_at else None
+        ),
     )
 
 
@@ -696,8 +709,8 @@ async def get_device(
 )
 async def revoke_device(
     device_id: str,
-    user: User = Depends(require_admin),
-    repo: SmartRoadRepository = Depends(get_repository),
+    user: Annotated[User, Depends(require_admin)],
+    repo: Annotated[SmartRoadRepository, Depends(get_repository)],
 ):
     """
     Revoke a device (permanently disable).
@@ -721,6 +734,7 @@ async def revoke_device(
 
 # ===== User Authentication Endpoints =====
 
+
 @router.post(
     "/auth/login",
     response_model=UserLoginResponse,
@@ -733,8 +747,8 @@ async def revoke_device(
 )
 async def login(
     request: UserLoginRequest,
-    auth_service: AuthenticationService = Depends(get_auth_service),
-    repo: SmartRoadRepository = Depends(get_repository),
+    auth_service: Annotated[AuthenticationService, Depends(get_auth_service)],
+    repo: Annotated[SmartRoadRepository, Depends(get_repository)],
 ):
     """Authenticate user and return session token."""
     result = auth_service.authenticate_user(request.username, request.password)
@@ -764,13 +778,12 @@ async def login(
     summary="User logout",
 )
 async def logout(
-    user: User = Depends(get_current_user),
-    auth_service: AuthenticationService = Depends(get_auth_service),
+    user: Annotated[User, Depends(get_current_user)],
+    auth_service: Annotated[AuthenticationService, Depends(get_auth_service)],
 ):
     """Logout current user (invalidate session)."""
     # In a real implementation, we'd extract session token and invalidate
     # For now, this is a placeholder
-    pass
 
 
 @router.get(
@@ -780,7 +793,7 @@ async def logout(
     summary="Get current user info",
 )
 async def get_current_user_info(
-    user: User = Depends(get_current_user),
+    user: Annotated[User, Depends(get_current_user)],
 ):
     """Get current authenticated user information."""
     return UserResponse(

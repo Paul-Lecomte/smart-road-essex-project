@@ -5,9 +5,9 @@ Contains external service integrations.
 """
 
 from app.integrations.weather import (
+    WeatherData,
     WeatherService,
     get_weather_service,
-    WeatherData,
 )
 
-__all__ = ["WeatherService", "get_weather_service", "WeatherData"]
+__all__ = ["WeatherData", "WeatherService", "get_weather_service"]

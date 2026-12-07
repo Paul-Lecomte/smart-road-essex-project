@@ -7,7 +7,6 @@ Represents security and administrative events for monitoring.
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 
 
 class AuditEventType(str, Enum):
@@ -77,24 +76,26 @@ class AuditEvent:
     actor_type: str  # "user" or "device"
     severity: AuditEventSeverity = AuditEventSeverity.INFO
     description: str = ""
-    road_id: Optional[str] = None
-    device_id: Optional[str] = None
+    road_id: str | None = None
+    device_id: str | None = None
     metadata: frozenset[tuple[str, str]] = field(default_factory=frozenset)
     # Sensitive data that should never be logged
-    _sensitive_fields: frozenset[str] = field(default_factory=lambda: frozenset(["password", "secret_key", "token", "hash"]))
+    _sensitive_fields: frozenset[str] = field(
+        default_factory=lambda: frozenset(["password", "secret_key", "token", "hash"])
+    )
 
     def __post_init__(self):
         """Validate audit event data after initialization."""
         if not self.event_id:
             raise ValueError("event_id cannot be empty")
         if not isinstance(self.event_type, AuditEventType):
-            raise ValueError(f"Invalid event type: {self.event_type}")
+            raise TypeError(f"Invalid event type: {self.event_type}")
         if not self.actor_id:
             raise ValueError("actor_id cannot be empty")
         if self.actor_type not in ("user", "device"):
             raise ValueError(f"Invalid actor_type: {self.actor_type}")
         if not isinstance(self.severity, AuditEventSeverity):
-            raise ValueError(f"Invalid severity: {self.severity}")
+            raise TypeError(f"Invalid severity: {self.severity}")
 
     def get_metadata(self, key: str, default: str = "") -> str:
         """Get metadata value by key."""
@@ -130,7 +131,11 @@ class AuditEvent:
         metadata = dict(self.metadata)
         if not include_sensitive:
             # Filter out sensitive fields
-            metadata = {k: v for k, v in metadata.items() if k.lower() not in self._sensitive_fields}
+            metadata = {
+                k: v
+                for k, v in metadata.items()
+                if k.lower() not in self._sensitive_fields
+            }
 
         return {
             "event_id": self.event_id,
@@ -146,7 +151,13 @@ class AuditEvent:
         }
 
     @classmethod
-    def create_login_success(cls, event_id: str, user_id: str, timestamp: datetime, road_id: str = None) -> "AuditEvent":
+    def create_login_success(
+        cls,
+        event_id: str,
+        user_id: str,
+        timestamp: datetime,
+        road_id: str | None = None,
+    ) -> "AuditEvent":
         """Create a login success event."""
         return cls(
             event_id=event_id,
@@ -160,7 +171,9 @@ class AuditEvent:
         )
 
     @classmethod
-    def create_login_failed(cls, event_id: str, username: str, timestamp: datetime, reason: str) -> "AuditEvent":
+    def create_login_failed(
+        cls, event_id: str, username: str, timestamp: datetime, reason: str
+    ) -> "AuditEvent":
         """Create a login failed event."""
         return cls(
             event_id=event_id,
@@ -173,7 +186,14 @@ class AuditEvent:
         )
 
     @classmethod
-    def create_reading_accepted(cls, event_id: str, device_id: str, road_id: str, reading_id: str, timestamp: datetime) -> "AuditEvent":
+    def create_reading_accepted(
+        cls,
+        event_id: str,
+        device_id: str,
+        road_id: str,
+        reading_id: str,
+        timestamp: datetime,
+    ) -> "AuditEvent":
         """Create a reading accepted event."""
         return cls(
             event_id=event_id,
@@ -188,7 +208,14 @@ class AuditEvent:
         ).with_metadata("reading_id", reading_id)
 
     @classmethod
-    def create_reading_rejected(cls, event_id: str, device_id: str, road_id: str, reason: str, timestamp: datetime) -> "AuditEvent":
+    def create_reading_rejected(
+        cls,
+        event_id: str,
+        device_id: str,
+        road_id: str,
+        reason: str,
+        timestamp: datetime,
+    ) -> "AuditEvent":
         """Create a reading rejected event."""
         return cls(
             event_id=event_id,
@@ -203,7 +230,14 @@ class AuditEvent:
         ).with_metadata("rejection_reason", reason)
 
     @classmethod
-    def create_replay_attempt(cls, event_id: str, device_id: str, road_id: str, nonce: str, timestamp: datetime) -> "AuditEvent":
+    def create_replay_attempt(
+        cls,
+        event_id: str,
+        device_id: str,
+        road_id: str,
+        nonce: str,
+        timestamp: datetime,
+    ) -> "AuditEvent":
         """Create a replay attempt event."""
         return cls(
             event_id=event_id,
@@ -212,7 +246,7 @@ class AuditEvent:
             actor_id=device_id,
             actor_type="device",
             severity=AuditEventSeverity.CRITICAL,
-            description=f"Replay attack detected - reused nonce",
+            description="Replay attack detected - reused nonce",
             road_id=road_id,
             device_id=device_id,
         ).with_metadata("nonce", nonce)

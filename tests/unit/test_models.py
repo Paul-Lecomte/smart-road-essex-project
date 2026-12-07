@@ -2,15 +2,16 @@
 Unit tests for SmartRoad models.
 """
 
-import pytest
 from datetime import datetime
 
-from app.models.user import User, UserRole, UserStatus
-from app.models.device import Device, DeviceType, DeviceStatus
-from app.models.road import Road
-from app.models.reading import Reading, ReadingType
+import pytest
+
 from app.models.advisory import Advisory, AdvisoryStatus
-from app.models.audit_event import AuditEvent, AuditEventType, AuditEventSeverity
+from app.models.audit_event import AuditEvent, AuditEventSeverity, AuditEventType
+from app.models.device import Device, DeviceStatus, DeviceType
+from app.models.reading import Reading, ReadingType
+from app.models.road import Road
+from app.models.user import User, UserRole, UserStatus
 
 
 class TestUser:
@@ -30,10 +31,17 @@ class TestUser:
 
     def test_user_requires_fields(self):
         with pytest.raises(ValueError):
-            User(user_id="", username="admin", password_hash="hash", role=UserRole.ADMIN)
+            User(
+                user_id="", username="admin", password_hash="hash", role=UserRole.ADMIN
+            )
 
         with pytest.raises(ValueError):
-            User(user_id="user_001", username="", password_hash="hash", role=UserRole.ADMIN)
+            User(
+                user_id="user_001",
+                username="",
+                password_hash="hash",
+                role=UserRole.ADMIN,
+            )
 
     def test_user_can_access_road_admin(self):
         user = User(
@@ -67,8 +75,12 @@ class TestUser:
 
     def test_user_has_permission(self):
         admin = User(user_id="u1", username="a", password_hash="h", role=UserRole.ADMIN)
-        operator = User(user_id="u2", username="o", password_hash="h", role=UserRole.OPERATOR)
-        auditor = User(user_id="u3", username="au", password_hash="h", role=UserRole.AUDITOR)
+        operator = User(
+            user_id="u2", username="o", password_hash="h", role=UserRole.OPERATOR
+        )
+        auditor = User(
+            user_id="u3", username="au", password_hash="h", role=UserRole.AUDITOR
+        )
 
         assert admin.has_permission("manage_users") is True
         assert operator.has_permission("view_roads") is True
@@ -76,7 +88,9 @@ class TestUser:
         assert auditor.has_permission("manage_users") is False
 
     def test_user_immutability(self):
-        user = User(user_id="u1", username="test", password_hash="h", role=UserRole.ADMIN)
+        user = User(
+            user_id="u1", username="test", password_hash="h", role=UserRole.ADMIN
+        )
         new_user = user.with_status(UserStatus.INACTIVE)
         assert user.status == UserStatus.ACTIVE
         assert new_user.status == UserStatus.INACTIVE
@@ -99,20 +113,30 @@ class TestDevice:
 
     def test_device_can_submit_readings(self):
         active_device = Device(
-            device_id="dev_001", device_type=DeviceType.CAMERA,
-            road_id="ROAD_A", secret_key="secret"
+            device_id="dev_001",
+            device_type=DeviceType.CAMERA,
+            road_id="ROAD_A",
+            secret_key="secret",
         )
         inactive_device = Device(
-            device_id="dev_002", device_type=DeviceType.CAMERA,
-            road_id="ROAD_A", status=DeviceStatus.INACTIVE, secret_key="secret"
+            device_id="dev_002",
+            device_type=DeviceType.CAMERA,
+            road_id="ROAD_A",
+            status=DeviceStatus.INACTIVE,
+            secret_key="secret",
         )
         revoked_device = Device(
-            device_id="dev_003", device_type=DeviceType.CAMERA,
-            road_id="ROAD_A", status=DeviceStatus.REVOKED, secret_key="secret"
+            device_id="dev_003",
+            device_type=DeviceType.CAMERA,
+            road_id="ROAD_A",
+            status=DeviceStatus.REVOKED,
+            secret_key="secret",
         )
         no_secret_device = Device(
-            device_id="dev_004", device_type=DeviceType.CAMERA,
-            road_id="ROAD_A", secret_key=""
+            device_id="dev_004",
+            device_type=DeviceType.CAMERA,
+            road_id="ROAD_A",
+            secret_key="",
         )
 
         assert active_device.can_submit_readings() is True
@@ -185,32 +209,50 @@ class TestReading:
     def test_reading_validation_camera(self):
         with pytest.raises(ValueError):
             Reading(
-                reading_id="r_001", device_id="d1", road_id="ROAD_A",
-                timestamp=datetime.utcnow(), reading_type=ReadingType.CAMERA,
-                nonce="nonce", signature="sig"
+                reading_id="r_001",
+                device_id="d1",
+                road_id="ROAD_A",
+                timestamp=datetime.utcnow(),
+                reading_type=ReadingType.CAMERA,
+                nonce="nonce",
+                signature="sig",
             )
 
     def test_reading_validation_speed(self):
         with pytest.raises(ValueError):
             Reading(
-                reading_id="r_001", device_id="d1", road_id="ROAD_A",
-                timestamp=datetime.utcnow(), reading_type=ReadingType.SPEED_SENSOR,
-                nonce="nonce", signature="sig"
+                reading_id="r_001",
+                device_id="d1",
+                road_id="ROAD_A",
+                timestamp=datetime.utcnow(),
+                reading_type=ReadingType.SPEED_SENSOR,
+                nonce="nonce",
+                signature="sig",
             )
 
     def test_reading_bounds_validation(self):
         with pytest.raises(ValueError):
             Reading(
-                reading_id="r_001", device_id="d1", road_id="ROAD_A",
-                timestamp=datetime.utcnow(), reading_type=ReadingType.SPEED_SENSOR,
-                average_speed=-10, nonce="nonce", signature="sig"
+                reading_id="r_001",
+                device_id="d1",
+                road_id="ROAD_A",
+                timestamp=datetime.utcnow(),
+                reading_type=ReadingType.SPEED_SENSOR,
+                average_speed=-10,
+                nonce="nonce",
+                signature="sig",
             )
 
         with pytest.raises(ValueError):
             Reading(
-                reading_id="r_001", device_id="d1", road_id="ROAD_A",
-                timestamp=datetime.utcnow(), reading_type=ReadingType.SPEED_SENSOR,
-                average_speed=600, nonce="nonce", signature="sig"
+                reading_id="r_001",
+                device_id="d1",
+                road_id="ROAD_A",
+                timestamp=datetime.utcnow(),
+                reading_type=ReadingType.SPEED_SENSOR,
+                average_speed=600,
+                nonce="nonce",
+                signature="sig",
             )
 
 
@@ -231,18 +273,23 @@ class TestAdvisory:
 
     def test_advisory_expiry(self):
         from datetime import timedelta
+
         past = datetime.utcnow() - timedelta(hours=1)
         future = datetime.utcnow() + timedelta(hours=1)
 
         expired = Advisory(
-            advisory_id="adv_001", road_id="ROAD_A",
-            status=AdvisoryStatus.NORMAL, message="Test",
-            expires_at=past
+            advisory_id="adv_001",
+            road_id="ROAD_A",
+            status=AdvisoryStatus.NORMAL,
+            message="Test",
+            expires_at=past,
         )
         valid = Advisory(
-            advisory_id="adv_002", road_id="ROAD_A",
-            status=AdvisoryStatus.NORMAL, message="Test",
-            expires_at=future
+            advisory_id="adv_002",
+            road_id="ROAD_A",
+            status=AdvisoryStatus.NORMAL,
+            message="Test",
+            expires_at=future,
         )
 
         assert expired.is_expired() is True
@@ -269,11 +316,15 @@ class TestAuditEvent:
         assert login.event_type == AuditEventType.LOGIN_SUCCESS
         assert login.severity == AuditEventSeverity.INFO
 
-        failed = AuditEvent.create_login_failed("evt_002", "user_001", now, "invalid password")
+        failed = AuditEvent.create_login_failed(
+            "evt_002", "user_001", now, "invalid password"
+        )
         assert failed.event_type == AuditEventType.LOGIN_FAILED
         assert failed.severity == AuditEventSeverity.WARNING
 
-        replay = AuditEvent.create_replay_attempt("evt_003", "dev_001", "ROAD_A", "nonce123", now)
+        replay = AuditEvent.create_replay_attempt(
+            "evt_003", "dev_001", "ROAD_A", "nonce123", now
+        )
         assert replay.event_type == AuditEventType.REPLAY_ATTEMPT
         assert replay.severity == AuditEventSeverity.CRITICAL
 

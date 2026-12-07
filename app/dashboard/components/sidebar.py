@@ -2,17 +2,15 @@
 Sidebar navigation component for Streamlit dashboard.
 """
 
-import streamlit as st
 from typing import Literal
 
+import streamlit as st
+
+from app.dashboard.components.auth import (
+    logout,
+)
 from app.models.user import User, UserRole
 from app.services.authorization import AuthorizationService
-from app.dashboard.components.auth import (
-    get_current_user,
-    logout,
-    get_accessible_roads,
-)
-
 
 PageName = Literal[
     "overview",
@@ -88,9 +86,11 @@ def _get_navigation_pages(
         pages.append(("overview", "📊 Overview", True))
 
     # Road Details - Admin (all), Operator (assigned), Auditor (no)
-    if user.role == UserRole.ADMIN:
-        pages.append(("road_detail", "🛣️ Road Details", True))
-    elif user.role == UserRole.OPERATOR and user.assigned_roads:
+    if (
+        user.role == UserRole.ADMIN
+        or user.role == UserRole.OPERATOR
+        and user.assigned_roads
+    ):
         pages.append(("road_detail", "🛣️ Road Details", True))
 
     # Devices - Admin only
@@ -98,15 +98,15 @@ def _get_navigation_pages(
         pages.append(("devices", "📷 Devices", True))
 
     # Advisories - Admin (all), Operator (assigned)
-    if user.role == UserRole.ADMIN:
-        pages.append(("advisories", "📋 Advisories", True))
-    elif user.role == UserRole.OPERATOR and user.assigned_roads:
+    if (
+        user.role == UserRole.ADMIN
+        or user.role == UserRole.OPERATOR
+        and user.assigned_roads
+    ):
         pages.append(("advisories", "📋 Advisories", True))
 
     # Security Centre - Admin (full), Auditor (read-only)
-    if user.role == UserRole.ADMIN:
-        pages.append(("security_centre", "🔒 Security Centre", True))
-    elif user.role == UserRole.AUDITOR:
+    if user.role == UserRole.ADMIN or user.role == UserRole.AUDITOR:
         pages.append(("security_centre", "🔒 Security Centre", True))
 
     # User Management - Admin only
@@ -114,9 +114,11 @@ def _get_navigation_pages(
         pages.append(("user_management", "👥 User Management", True))
 
     # Sensor Simulator - Admin and Operator (assigned roads)
-    if user.role == UserRole.ADMIN:
-        pages.append(("sensor_simulator", "🎮 Sensor Simulator", True))
-    elif user.role == UserRole.OPERATOR and user.assigned_roads:
+    if (
+        user.role == UserRole.ADMIN
+        or user.role == UserRole.OPERATOR
+        and user.assigned_roads
+    ):
         pages.append(("sensor_simulator", "🎮 Sensor Simulator", True))
 
     # Weather - All roles

@@ -1,0 +1,190 @@
+@startuml
+' ============================================================
+' SmartRoad - Misuse Case Diagram: Adversaries & Controls
+' ============================================================
+' Poster Section 05: Misuse Case UML
+' Shows threats (misuse cases) and security controls (mitigations)
+' ============================================================
+
+left to right direction
+
+actor "Legitimate Sensor Device" as Sensor
+actor "Admin User" as Admin
+actor "Operator User" as Operator
+actor "Auditor User" as Auditor
+
+' Adversaries
+actor "Malicious Actor\n(External)" as Attacker
+actor "Compromised Device\n(Insider)" as CompromisedDevice
+actor "Malicious Insider\n(Privileged User)" as MaliciousInsider
+
+' System boundary
+package "SmartRoad System" {
+    usecase "Submit Valid Reading" as UC1
+    usecase "View Road Overview" as UC2
+    usecase "View Road Detail" as UC3
+    usecase "View Advisories" as UC4
+    usecase "Manage Devices" as UC5
+    usecase "View Audit Events" as UC6
+    usecase "Manage Users" as UC7
+    usecase "GDPR Export Data" as UC8
+    usecase "GDPR Delete Data" as UC9
+    usecase "Run Retention Cycle" as UC10
+    usecase "View Weather" as UC11
+    usecase "Simulate Sensor Reading" as UC12
+}
+
+' Legitimate use cases
+Sensor --> UC1
+Admin --> UC2
+Admin --> UC3
+Admin --> UC4
+Admin --> UC5
+Admin --> UC6
+Admin --> UC7
+Admin --> UC8
+Admin --> UC9
+Admin --> UC10
+Admin --> UC11
+Admin --> UC12
+Operator --> UC2
+Operator --> UC3
+Operator --> UC4
+Operator --> UC11
+Operator --> UC12
+Auditor --> UC2
+Auditor --> UC6
+
+' ============================================================
+' MISUSE CASES (Threats) & MITIGATIONS
+' ============================================================
+
+package "Threats & Mitigations" {
+    ' Threat 1: Forged Telemetry
+    usecase "M1: Forge Telemetry\n(Spoof Device Identity)" as M1
+    usecase "C1: Device Authentication\n(HMAC-SHA256 per-device key)" as C1
+    usecase "C2: Constant-Time Comparison" as C2
+    usecase "C3: Key Rotation & Revocation" as C3
+
+    ' Threat 2: Replay Attack
+    usecase "M2: Replay Attack\n(Resend Valid Reading)" as M2
+    usecase "C4: Nonce Tracking\n(Atomic check-and-store)" as C4
+    usecase "C5: Timestamp Window\n(±5 minutes)" as C5
+
+    ' Threat 3: Unauthorized Access
+    usecase "M3: Unauthorized Log Access\n(View Audit Events)" as M3
+    usecase "C6: RBAC (Admin/Auditor only)" as C6
+    usecase "C7: Road-Level Permissions" as C7
+
+    ' Threat 4: Stored Data Theft
+    usecase "M4: Stored Data Theft\n(Database Compromise)" as M4
+    usecase "C8: Fernet Encryption\n(Readings at Rest)" as C8
+    usecase "C9: Bcrypt Password Hashing" as C9
+
+    ' Threat 5: Advisory Manipulation
+    usecase "M5: Advisory Manipulation\n(Tamper with Output)" as M5
+    usecase "C10: HMAC-Signed Advisories\n(Canonicalization)" as C10
+    usecase "C11: Signature Verification on Read" as C11
+
+    ' Threat 6: Input Validation Bypass
+    usecase "M6: Input Validation Bypass\n(Overflow, Negative Values)" as M6
+    usecase "C12: Pydantic Schema Validation" as C12
+    usecase "C13: Bounds Checking (speed, count)" as C13
+    usecase "C14: Request Size Limits" as C14
+
+    ' Threat 7: Rate Limiting / DoS
+    usecase "M7: Excessive Request Rate\n(DoS / Brute Force)" as M7
+    usecase "C15: Rate Limiting\n(Per-IP, Per-Device)" as C15
+
+    ' Threat 8: Session Hijacking
+    usecase "M8: Session Hijacking\n(Steal Token)" as M8
+    usecase "C16: Short-Lived Sessions\n(30 min default)" as C16
+    usecase "C17: Secure Token Generation\n(Cryptographically Random)" as C17
+
+    ' Threat 9: Privilege Escalation
+    usecase "M9: Privilege Escalation\n(Operator -> Admin)" as M9
+    usecase "C18: Server-Side Authorization\n(Every Endpoint)" as C18
+    usecase "C19: Role Checks in Dependencies" as C19
+
+    ' Threat 10: Data Retention Violation
+    usecase "M10: Retention Policy Violation\n(Data Kept Too Long)" as M10
+    usecase "C20: Automated Archive (7 days)" as C20
+    usecase "C21: Automated Delete (30 days)" as C21
+    usecase "C22: GDPR Export/Delete (Art 15/17)" as C22
+}
+
+' Threat actors
+Attacker --> M1
+Attacker --> M2
+Attacker --> M4
+Attacker --> M7
+
+CompromisedDevice --> M1
+CompromisedDevice --> M2
+CompromisedDevice --> M5
+CompromisedDevice --> M6
+
+MaliciousInsider --> M3
+MaliciousInsider --> M9
+MaliciousInsider --> M10
+
+' Threat -> Mitigation relationships
+M1 ..> C1 : mitigated by
+M1 ..> C2 : mitigated by
+M1 ..> C3 : mitigated by
+
+M2 ..> C4 : mitigated by
+M2 ..> C5 : mitigated by
+
+M3 ..> C6 : mitigated by
+M3 ..> C7 : mitigated by
+
+M4 ..> C8 : mitigated by
+M4 ..> C9 : mitigated by
+
+M5 ..> C10 : mitigated by
+M5 ..> C11 : mitigated by
+
+M6 ..> C12 : mitigated by
+M6 ..> C13 : mitigated by
+M6 ..> C14 : mitigated by
+
+M7 ..> C15 : mitigated by
+
+M8 ..> C16 : mitigated by
+M8 ..> C17 : mitigated by
+
+M9 ..> C18 : mitigated by
+M9 ..> C19 : mitigated by
+
+M10 ..> C20 : mitigated by
+M10 ..> C21 : mitigated by
+M10 ..> C22 : mitigated by
+
+' Controls implemented in components
+C1 .> UC1 : implemented in
+C2 .> UC1 : implemented in
+C3 .> UC5 : implemented in
+C4 .> UC1 : implemented in
+C5 .> UC1 : implemented in
+C6 .> UC6 : implemented in
+C7 .> UC2 : implemented in
+C7 .> UC3 : implemented in
+C8 .> UC1 : implemented in
+C9 .> UC7 : implemented in
+C10 .> UC4 : implemented in
+C11 .> UC4 : implemented in
+C12 .> UC1 : implemented in
+C13 .> UC1 : implemented in
+C14 .> UC1 : implemented in
+C15 .> UC1 : implemented in
+C16 .> UC1 : implemented in
+C17 .> UC1 : implemented in
+C18 .> UC5 : implemented in
+C19 .> UC5 : implemented in
+C20 .> UC10 : implemented in
+C21 .> UC10 : implemented in
+C22 .> UC8 : implemented in
+C22 .> UC9 : implemented in
+
+@enduml

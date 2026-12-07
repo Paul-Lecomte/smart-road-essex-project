@@ -3,9 +3,10 @@ Unit tests for SmartRoad security module.
 """
 
 import pytest
-from app.core.security import SecurityManager, get_security_manager
+
 from app.core.config import Settings
 from app.core.exceptions import EncryptionError, SignatureError
+from app.core.security import SecurityManager
 
 
 class TestSecurityManager:
@@ -82,7 +83,9 @@ class TestSecurityManager:
         signature = self.security.generate_hmac(payload, secret)
         assert self.security.verify_hmac(payload, secret, signature) is True
         assert self.security.verify_hmac(payload, b"wrong_secret", signature) is False
-        assert self.security.verify_hmac(b"different_payload", secret, signature) is False
+        assert (
+            self.security.verify_hmac(b"different_payload", secret, signature) is False
+        )
 
     def test_sign_verify_advisory(self):
         advisory_data = b"advisory_001|ROAD_A|CONGESTION_REVIEW"
@@ -98,6 +101,7 @@ class TestSecurityManager:
 
     def test_validate_timestamp(self):
         import time
+
         now = time.time()
         # Within window (default 300 seconds)
         assert self.security.validate_timestamp(now) is True

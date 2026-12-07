@@ -3,12 +3,11 @@ User management page for Streamlit dashboard (Admin only).
 """
 
 import streamlit as st
-from datetime import datetime
 
-from app.repositories.repository import SmartRoadRepository
-from app.services.authorization import AuthorizationService
 from app.models.user import User, UserRole, UserStatus
+from app.repositories.repository import SmartRoadRepository
 from app.services.authentication import get_authentication_service
+from app.services.authorization import AuthorizationService
 
 
 def render_user_management_page(
@@ -43,7 +42,9 @@ def render_user_management_page(
         _render_create_user(auth_service)
 
 
-def _render_user_list(repo: SmartRoadRepository, auth_service, current_user: User) -> None:
+def _render_user_list(
+    repo: SmartRoadRepository, auth_service, current_user: User
+) -> None:
     """Render list of all users with management actions."""
     st.subheader("Registered Users")
 
@@ -55,15 +56,27 @@ def _render_user_list(repo: SmartRoadRepository, auth_service, current_user: Use
 
     user_data = []
     for user in users:
-        user_data.append({
-            "User ID": user.user_id,
-            "Username": user.username,
-            "Role": user.role.value,
-            "Status": user.status.value,
-            "Assigned Roads": ", ".join(sorted(user.assigned_roads)) if user.assigned_roads else "None",
-            "Created": user.created_at.strftime("%Y-%m-%d") if user.created_at else "N/A",
-            "Last Login": user.last_login.strftime("%Y-%m-%d %H:%M") if user.last_login else "Never",
-        })
+        user_data.append(
+            {
+                "User ID": user.user_id,
+                "Username": user.username,
+                "Role": user.role.value,
+                "Status": user.status.value,
+                "Assigned Roads": (
+                    ", ".join(sorted(user.assigned_roads))
+                    if user.assigned_roads
+                    else "None"
+                ),
+                "Created": (
+                    user.created_at.strftime("%Y-%m-%d") if user.created_at else "N/A"
+                ),
+                "Last Login": (
+                    user.last_login.strftime("%Y-%m-%d %H:%M")
+                    if user.last_login
+                    else "Never"
+                ),
+            }
+        )
 
     st.dataframe(user_data, use_container_width=True, hide_index=True)
 
@@ -100,7 +113,7 @@ def _render_user_list(repo: SmartRoadRepository, auth_service, current_user: Use
                 )
                 st.success(f"Role updated to {new_role}.")
                 st.rerun()
-            except Exception as e:
+            except (ValueError, KeyError, RuntimeError) as e:
                 st.error(f"Role update failed: {e}")
 
     with col2:
@@ -120,7 +133,7 @@ def _render_user_list(repo: SmartRoadRepository, auth_service, current_user: Use
                 )
                 st.success(f"Status updated to {new_status}.")
                 st.rerun()
-            except Exception as e:
+            except (ValueError, KeyError, RuntimeError) as e:
                 st.error(f"Status update failed: {e}")
 
     with col3:
@@ -142,7 +155,7 @@ def _render_user_list(repo: SmartRoadRepository, auth_service, current_user: Use
                 )
                 st.success("Assigned roads updated.")
                 st.rerun()
-            except Exception as e:
+            except (ValueError, KeyError, RuntimeError) as e:
                 st.error(f"Road assignment failed: {e}")
 
     # Reset password
@@ -151,7 +164,9 @@ def _render_user_list(repo: SmartRoadRepository, auth_service, current_user: Use
     with st.form("reset_password_form"):
         new_password = st.text_input("New Password", type="password")
         confirm_password = st.text_input("Confirm Password", type="password")
-        reset_submitted = st.form_submit_button("Reset Password", use_container_width=True)
+        reset_submitted = st.form_submit_button(
+            "Reset Password", use_container_width=True
+        )
 
         if reset_submitted:
             if new_password != confirm_password:
@@ -166,7 +181,7 @@ def _render_user_list(repo: SmartRoadRepository, auth_service, current_user: Use
                         actor_id=current_user.user_id,
                     )
                     st.success("Password reset successfully.")
-                except Exception as e:
+                except (ValueError, KeyError, RuntimeError) as e:
                     st.error(f"Password reset failed: {e}")
 
     # Delete user
@@ -182,7 +197,7 @@ def _render_user_list(repo: SmartRoadRepository, auth_service, current_user: Use
                 st.rerun()
             else:
                 st.error("User not found.")
-        except Exception as e:
+        except (ValueError, KeyError, RuntimeError) as e:
             st.error(f"Deletion failed: {e}")
 
 
@@ -192,14 +207,18 @@ def _render_create_user(auth_service) -> None:
 
     with st.form("create_user_form"):
         username = st.text_input("Username", placeholder="Enter username")
-        password = st.text_input("Password", type="password", placeholder="Enter password (min 8 chars)")
+        password = st.text_input(
+            "Password", type="password", placeholder="Enter password (min 8 chars)"
+        )
         confirm_password = st.text_input("Confirm Password", type="password")
         role = st.selectbox("Role", options=[r.value for r in UserRole])
         status = st.selectbox("Status", options=[s.value for s in UserStatus], index=0)
 
         all_roads = st.session_state.repository.list_roads()
         road_options = [r.road_id for r in all_roads]
-        assigned_roads = st.multiselect("Assigned Roads (for Operators)", options=road_options)
+        assigned_roads = st.multiselect(
+            "Assigned Roads (for Operators)", options=road_options
+        )
 
         submitted = st.form_submit_button("Create User", use_container_width=True)
 
@@ -212,7 +231,7 @@ def _render_create_user(auth_service) -> None:
                 st.error("Password must be at least 8 characters.")
             else:
                 try:
-                    user = auth_service.create_user(
+                    auth_service.create_user(
                         username=username,
                         password=password,
                         role=UserRole(role),
@@ -222,5 +241,5 @@ def _render_create_user(auth_service) -> None:
                     )
                     st.success(f"User {username} created successfully!")
                     st.rerun()
-                except Exception as e:
+                except (ValueError, KeyError, RuntimeError) as e:
                     st.error(f"User creation failed: {e}")

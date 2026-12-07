@@ -3,13 +3,13 @@ Dashboard pages package.
 """
 
 __all__ = [
+    "advisories",
+    "devices",
     "login",
     "overview",
     "road_detail",
-    "devices",
-    "advisories",
     "security_centre",
-    "user_management",
     "sensor_simulator",
+    "user_management",
     "weather",
 ]

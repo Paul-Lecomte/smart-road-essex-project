@@ -2,17 +2,14 @@
 Overview page for Streamlit dashboard.
 """
 
-import streamlit as st
 import plotly.express as px
-import plotly.graph_objects as go
-from datetime import datetime, timedelta
-from typing import Optional
+import streamlit as st
 
-from app.repositories.repository import SmartRoadRepository
-from app.services.authorization import AuthorizationService
 from app.models.user import User
-from app.services.traffic_engine import get_traffic_engine
+from app.repositories.repository import SmartRoadRepository
 from app.services.advisory_service import get_advisory_service
+from app.services.authorization import AuthorizationService
+from app.services.traffic_engine import get_traffic_engine
 
 
 def render_overview_page(
@@ -48,7 +45,7 @@ def render_overview_page(
         try:
             status = traffic_engine.evaluate_road(road.road_id)
             road_statuses[road.road_id] = status
-        except Exception as e:
+        except (ValueError, KeyError, RuntimeError) as e:
             st.error(f"Error evaluating {road.name}: {e}")
             road_statuses[road.road_id] = {"status": "ERROR", "message": str(e)}
 
@@ -69,17 +66,23 @@ def render_overview_page(
     _render_recent_advisories(accessible_roads, advisory_service)
 
 
-def _get_accessible_roads(user: User, authz_service: AuthorizationService, all_roads: list) -> list:
+def _get_accessible_roads(
+    user: User, authz_service: AuthorizationService, all_roads: list
+) -> list:
     """Get roads accessible to the user."""
     if user.role.value == "admin":
         return all_roads
-    return [road for road in all_roads if authz_service.can_access_road(user, road.road_id)]
+    return [
+        road for road in all_roads if authz_service.can_access_road(user, road.road_id)
+    ]
 
 
 def _render_summary_metrics(road_statuses: dict) -> None:
     """Render summary metric cards."""
     total = len(road_statuses)
-    congestion = sum(1 for s in road_statuses.values() if s.get("status") == "CONGESTION_REVIEW")
+    congestion = sum(
+        1 for s in road_statuses.values() if s.get("status") == "CONGESTION_REVIEW"
+    )
     normal = sum(1 for s in road_statuses.values() if s.get("status") == "NORMAL")
     no_data = sum(1 for s in road_statuses.values() if s.get("status") == "NO_DATA")
     error = sum(1 for s in road_statuses.values() if s.get("status") == "ERROR")
@@ -106,9 +109,11 @@ def _render_road_cards(roads: list, road_statuses: dict, advisory_service) -> No
     # Create columns for road cards (max 3 per row)
     for i in range(0, len(roads), 3):
         cols = st.columns(3)
-        for j, road in enumerate(roads[i:i+3]):
+        for j, road in enumerate(roads[i : i + 3]):
             with cols[j]:
-                _render_road_card(road, road_statuses.get(road.road_id, {}), advisory_service)
+                _render_road_card(
+                    road, road_statuses.get(road.road_id, {}), advisory_service
+                )
 
 
 def _render_road_card(road, status: dict, advisory_service) -> None:
@@ -126,7 +131,7 @@ def _render_road_card(road, status: dict, advisory_service) -> None:
         "ERROR": ("⚫", "Error", "gray"),
     }
 
-    icon, label, color = status_config.get(road_status, ("⚪", "Unknown", "gray"))
+    icon, label, _color = status_config.get(road_status, ("⚪", "Unknown", "gray"))
 
     with st.container(border=True):
         st.markdown(f"### {road.name} ({road.road_id})")
@@ -185,15 +190,25 @@ def _render_recent_advisories(roads: list, advisory_service) -> None:
     for road in roads:
         road_advisories = advisory_service.get_road_advisories(road.road_id, limit=5)
         for adv in road_advisories:
-            advisories.append({
-                "Road": road.name,
-                "Status": adv.status.value,
-                "Message": adv.message,
-                "Avg Speed (km/h)": adv.average_speed,
-                "Vehicle Count": adv.vehicle_count,
-                "Created": adv.created_at.strftime("%Y-%m-%d %H:%M") if adv.created_at else "N/A",
-                "Expires": adv.expires_at.strftime("%Y-%m-%d %H:%M") if adv.expires_at else "N/A",
-            })
+            advisories.append(
+                {
+                    "Road": road.name,
+                    "Status": adv.status.value,
+                    "Message": adv.message,
+                    "Avg Speed (km/h)": adv.average_speed,
+                    "Vehicle Count": adv.vehicle_count,
+                    "Created": (
+                        adv.created_at.strftime("%Y-%m-%d %H:%M")
+                        if adv.created_at
+                        else "N/A"
+                    ),
+                    "Expires": (
+                        adv.expires_at.strftime("%Y-%m-%d %H:%M")
+                        if adv.expires_at
+                        else "N/A"
+                    ),
+                }
+            )
 
     if advisories:
         st.dataframe(advisories, use_container_width=True, hide_index=True)

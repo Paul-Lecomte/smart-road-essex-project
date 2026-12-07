@@ -4,11 +4,10 @@ Security utilities for SmartRoad.
 Provides encryption, HMAC signing, password hashing, and nonce management.
 """
 
-import hmac
 import hashlib
+import hmac
 import secrets
 import time
-from typing import Optional
 
 from cryptography.fernet import Fernet, InvalidToken
 from passlib.hash import bcrypt
@@ -30,7 +29,7 @@ class SecurityManager:
 
     def __init__(self):
         self._settings = get_settings()
-        self._fernet: Optional[Fernet] = None
+        self._fernet: Fernet | None = None
         self._used_nonces: set[str] = set()
 
     def _get_fernet(self) -> Fernet:
@@ -57,7 +56,7 @@ class SecurityManager:
         try:
             fernet = self._get_fernet()
             return fernet.encrypt(data)
-        except Exception as e:
+        except (ValueError, KeyError, RuntimeError) as e:
             raise EncryptionError(f"Failed to encrypt reading: {e}") from e
 
     def decrypt_reading(self, encrypted_data: bytes) -> bytes:
@@ -77,8 +76,10 @@ class SecurityManager:
             fernet = self._get_fernet()
             return fernet.decrypt(encrypted_data)
         except InvalidToken as e:
-            raise EncryptionError("Invalid encryption token - data may be corrupted or key mismatch") from e
-        except Exception as e:
+            raise EncryptionError(
+                "Invalid encryption token - data may be corrupted or key mismatch"
+            ) from e
+        except (ValueError, KeyError, RuntimeError) as e:
             raise EncryptionError(f"Failed to decrypt reading: {e}") from e
 
     def generate_hmac(self, payload: bytes, secret: bytes) -> str:
@@ -168,7 +169,7 @@ class SecurityManager:
         """
         try:
             return bcrypt.verify(password, password_hash)
-        except Exception:
+        except (ValueError, KeyError, RuntimeError):
             return False
 
     def generate_device_secret(self) -> str:
@@ -260,11 +261,12 @@ class SecurityManager:
         """
         # Sort keys for deterministic ordering
         import json
+
         return json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
 
 
 # Global security manager instance
-_security_manager: Optional[SecurityManager] = None
+_security_manager: SecurityManager | None = None
 
 
 def get_security_manager() -> SecurityManager:

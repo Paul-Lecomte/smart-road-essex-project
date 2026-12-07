@@ -1,0 +1,101 @@
+@startuml
+' ============================================================
+' SmartRoad - Sequence Diagram: Advisory Generation & Signing
+' ============================================================
+' Traffic evaluation, advisory creation, HMAC signing, canonicalization
+' Poster Section 08: Rule and Key Limitations
+' ============================================================
+
+participant "API/CLI/Dashboard" as Client
+participant "AdvisoryService\n/services/advisory_service.py" as AdvisoryService
+participant "TrafficEngine\n/services/traffic_engine.py" as TrafficEngine
+participant "ThresholdStrategy\n/services/traffic_engine.py" as Strategy
+participant "SQLiteRepository\n/repositories/sqlite_repository.py" as Repository
+participant "SecurityManager\n/core/security.py" as Security
+participant "AuditService\n/services/audit_service.py" as AuditService
+
+Client -> AdvisoryService : generate_advisory(road_id)
+activate AdvisoryService
+
+AdvisoryService -> TrafficEngine : evaluate(road_id)
+activate TrafficEngine
+
+TrafficEngine -> Repository : get_latest_readings(road_id, limit=10)
+Repository --> TrafficEngine : list[Reading]
+
+TrafficEngine -> TrafficEngine : _aggregate_readings(readings)
+note right: 1. Decrypt each reading\n2. Deduplicate by device_id\n3. Calculate avg_speed_kmh\n4. Sum vehicle_count\n5. Collect sensor_ids
+
+TrafficEngine -> Strategy : assess(aggregated)
+activate Strategy
+
+note right of Strategy: ThresholdStrategy.assess()\nIF avg_speed < 20 km/h OR\n   total_vehicles >= 80\nTHEN congestion_review\nELSE normal
+
+Strategy --> TrafficEngine : TrafficAssessment
+deactivate Strategy
+
+TrafficEngine --> AdvisoryService : TrafficAssessment
+deactivate TrafficEngine
+
+alt Assessment triggers advisory (congestion_review or normal with message)
+    AdvisoryService -> AdvisoryService : Create Advisory from assessment\n- id: uuid4\n- road_id\n- status: ACTIVE\n- message: assessment.message\n- severity: assessment.severity\n- source_reading_ids: assessment.source_reading_ids\n- expires_at: now + 1 hour\n- created_at: now
+
+    AdvisoryService -> AdvisoryService : _canonicalize(advisory)
+    note right: Canonicalization:\n- Sort fields deterministically\n- Exclude hmac_signature, expires_at\n- Encode as JSON with sorted keys\n- UTF-8 bytes
+
+    AdvisoryService -> Security : sign_payload(canonical_bytes)
+    activate Security
+    Security --> AdvisoryService : hmac_signature (hex)
+    deactivate Security
+
+    AdvisoryService -> AdvisoryService : advisory.hmac_signature = signature
+
+    AdvisoryService -> Repository : save_advisory(advisory)
+    Repository --> AdvisoryService : Advisory
+
+    AdvisoryService -> AuditService : log_advisory_generated(advisory)
+    AuditService -> Repository : save_audit_event(AuditEvent(...))
+    Repository --> AuditService : AuditEvent
+
+    AdvisoryService --> Client : Advisory
+else No advisory needed (normal flow, no message)
+    AdvisoryService --> Client : None
+end
+
+deactivate AdvisoryService
+
+== Advisory Verification (when retrieved) ==
+Client -> AdvisoryService : get_active_advisory(road_id)
+activate AdvisoryService
+
+AdvisoryService -> Repository : get_latest_advisory(road_id)
+Repository --> AdvisoryService : Advisory | None
+
+alt Advisory exists and not expired
+    AdvisoryService -> AdvisoryService : _canonicalize(advisory)
+    AdvisoryService -> Security : verify_signature(canonical_bytes, advisory.hmac_signature)
+    activate Security
+    Security --> AdvisoryService : bool
+    deactivate Security
+
+    alt Signature valid
+        AdvisoryService -> AdvisoryService : advisory.is_expired()?
+        alt Not expired
+            AdvisoryService --> Client : Advisory
+        else Expired
+            AdvisoryService -> AdvisoryService : advisory.status = EXPIRED
+            AdvisoryService -> Repository : save_advisory(advisory)
+            AdvisoryService -> AuditService : log_event(ADVISORY_EXPIRED, ...)
+            AdvisoryService --> Client : None
+        end
+    else Signature invalid (tampering detected)
+        AdvisoryService -> AuditService : log_event(SECURITY_VIOLATION, "Advisory signature invalid")
+        AdvisoryService --> Client : None
+    end
+else No advisory or expired
+    AdvisoryService --> Client : None
+end
+
+deactivate AdvisoryService
+
+@enduml
