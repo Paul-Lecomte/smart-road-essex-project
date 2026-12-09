@@ -4,6 +4,18 @@ SmartRoad Streamlit Dashboard.
 Main entry point for the Streamlit dashboard application.
 """
 
+import sys
+from pathlib import Path
+
+# When Streamlit executes this file directly, sys.path[0] is app/dashboard/,
+# which shadows the `app` package with this app.py module. Ensure the
+# project root (where the real `app` package lives) takes precedence.
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(_PROJECT_ROOT) in sys.path:
+    sys.path.remove(str(_PROJECT_ROOT))
+sys.path.insert(0, str(_PROJECT_ROOT))
+
+
 import streamlit as st
 
 from app.core.config import get_settings
@@ -31,7 +43,7 @@ from app.services.authorization import get_authorization_service
 def create_repository() -> SQLiteRepository:
     """Create and initialize the SQLite repository."""
     settings = get_settings()
-    repo = SQLiteRepository(settings.database_path)
+    repo = SQLiteRepository(settings.database_url)
     repo.initialize()
     return repo
 

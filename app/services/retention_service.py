@@ -8,6 +8,7 @@ and operational requirements.
 from datetime import UTC, datetime, timedelta
 
 from app.core.config import get_settings
+from app.core.exceptions import DatabaseError
 from app.models.audit_event import AuditEventSeverity, AuditEventType
 from app.repositories.repository import SmartRoadRepository
 from app.services.audit_service import AuditService, get_audit_service
@@ -75,7 +76,7 @@ class RetentionService:
                     },
                 )
 
-        except (ValueError, KeyError, RuntimeError) as e:
+        except DatabaseError as e:
             results["errors"].append(f"Archival failed: {e}")
 
         try:
@@ -97,7 +98,7 @@ class RetentionService:
                     },
                 )
 
-        except (ValueError, KeyError, RuntimeError) as e:
+        except DatabaseError as e:
             results["errors"].append(f"Deletion failed: {e}")
 
         return results

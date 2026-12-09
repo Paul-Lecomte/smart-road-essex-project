@@ -2,7 +2,7 @@
 Unit tests for SmartRoad models.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -179,7 +179,7 @@ class TestReading:
             reading_id="r_001",
             device_id="cam_001",
             road_id="ROAD_A",
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             reading_type=ReadingType.CAMERA,
             vehicle_count=42,
             nonce="nonce123",
@@ -194,7 +194,7 @@ class TestReading:
             reading_id="r_002",
             device_id="speed_001",
             road_id="ROAD_A",
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             reading_type=ReadingType.SPEED_SENSOR,
             average_speed=35.5,
             speed_vehicle_count=30,
@@ -212,7 +212,7 @@ class TestReading:
                 reading_id="r_001",
                 device_id="d1",
                 road_id="ROAD_A",
-                timestamp=datetime.utcnow(),
+                timestamp=datetime.now(UTC),
                 reading_type=ReadingType.CAMERA,
                 nonce="nonce",
                 signature="sig",
@@ -224,7 +224,7 @@ class TestReading:
                 reading_id="r_001",
                 device_id="d1",
                 road_id="ROAD_A",
-                timestamp=datetime.utcnow(),
+                timestamp=datetime.now(UTC),
                 reading_type=ReadingType.SPEED_SENSOR,
                 nonce="nonce",
                 signature="sig",
@@ -236,7 +236,7 @@ class TestReading:
                 reading_id="r_001",
                 device_id="d1",
                 road_id="ROAD_A",
-                timestamp=datetime.utcnow(),
+                timestamp=datetime.now(UTC),
                 reading_type=ReadingType.SPEED_SENSOR,
                 average_speed=-10,
                 nonce="nonce",
@@ -248,7 +248,7 @@ class TestReading:
                 reading_id="r_001",
                 device_id="d1",
                 road_id="ROAD_A",
-                timestamp=datetime.utcnow(),
+                timestamp=datetime.now(UTC),
                 reading_type=ReadingType.SPEED_SENSOR,
                 average_speed=600,
                 nonce="nonce",
@@ -272,10 +272,8 @@ class TestAdvisory:
         assert advisory.is_valid() is True
 
     def test_advisory_expiry(self):
-        from datetime import timedelta
-
-        past = datetime.utcnow() - timedelta(hours=1)
-        future = datetime.utcnow() + timedelta(hours=1)
+        past = datetime.now(UTC) - timedelta(hours=1)
+        future = datetime.now(UTC) + timedelta(hours=1)
 
         expired = Advisory(
             advisory_id="adv_001",
@@ -303,7 +301,7 @@ class TestAuditEvent:
         event = AuditEvent(
             event_id="evt_001",
             event_type=AuditEventType.LOGIN_SUCCESS,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id="user_001",
             actor_type="user",
         )
@@ -311,7 +309,7 @@ class TestAuditEvent:
         assert event.actor_type == "user"
 
     def test_audit_event_factory_methods(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         login = AuditEvent.create_login_success("evt_001", "user_001", now)
         assert login.event_type == AuditEventType.LOGIN_SUCCESS
         assert login.severity == AuditEventSeverity.INFO

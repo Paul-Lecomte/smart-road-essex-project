@@ -5,7 +5,7 @@ Represents staff accounts with roles and authentication.
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 
 
@@ -39,7 +39,7 @@ class User:
     role: UserRole
     status: UserStatus = UserStatus.ACTIVE
     assigned_roads: frozenset[str] = field(default_factory=frozenset)
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     last_login: datetime | None = None
     failed_login_attempts: int = 0
 

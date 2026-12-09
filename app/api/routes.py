@@ -232,7 +232,7 @@ async def generate_road_advisory(
         )
 
     # Check road access for operators
-    authz = get_authz_service()
+    authz = get_authz_service(repo)
     if user.role == UserRole.OPERATOR and not authz.can_access_road(user, road_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -336,7 +336,7 @@ async def get_road_readings(
         )
 
     # Check road access for operators
-    authz = get_authz_service()
+    authz = get_authz_service(repo)
     if user.role == UserRole.OPERATOR and not authz.can_access_road(user, road_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -420,7 +420,7 @@ async def get_device_readings(
         )
 
     # Check road access for operators
-    authz = get_authz_service()
+    authz = get_authz_service(repo)
     if user.role == UserRole.OPERATOR and not authz.can_access_road(
         user, device.road_id
     ):
@@ -590,7 +590,7 @@ async def register_device(
         }
 
         device = device_service.register_device(
-            device_id=request.device_id,
+            admin_user=user,
             device_type=device_type_map[request.device_type],
             road_id=request.road_id,
             name=request.name,
@@ -671,7 +671,7 @@ async def get_device(
         )
 
     # Check road access for operators
-    authz = get_authz_service()
+    authz = get_authz_service(repo)
     if user.role == UserRole.OPERATOR and not authz.can_access_road(
         user, device.road_id
     ):

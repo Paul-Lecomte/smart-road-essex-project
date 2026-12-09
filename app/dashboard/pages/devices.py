@@ -2,6 +2,18 @@
 Devices page for Streamlit dashboard.
 """
 
+import sys
+from pathlib import Path
+
+# When Streamlit executes this page directly, sys.path[0] is the pages
+# folder and app/dashboard/app.py can shadow the `app` package. Ensure the
+# project root (where the real `app` package lives) takes precedence.
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+if str(_PROJECT_ROOT) in sys.path:
+    sys.path.remove(str(_PROJECT_ROOT))
+sys.path.insert(0, str(_PROJECT_ROOT))
+
+
 import streamlit as st
 
 from app.models.device import DeviceStatus, DeviceType
@@ -104,14 +116,14 @@ def _render_register_device(device_service) -> None:
                 st.error("All fields are required.")
             else:
                 try:
-                    _device, secret = device_service.register_device(
-                        device_id=device_id,
+                    device = device_service.register_device(
+                        admin_user=current_user,
                         device_type=DeviceType(device_type),
                         road_id=road_id,
-                        actor_id=st.session_state.user.user_id,
+                        name=device_id,
                     )
-                    st.success(f"Device {device_id} registered successfully!")
-                    st.info(f"Device Secret: {secret}")
+                    st.success(f"Device {device.device_id} registered successfully!")
+                    st.info(f"Device Secret: {device.secret_key}")
                     st.warning("Save this secret! It will not be shown again.")
                     st.rerun()
                 except (ValueError, KeyError, RuntimeError) as e:
@@ -138,8 +150,8 @@ def _render_device_actions(repo: SmartRoadRepository, device_service) -> None:
         if st.button("Revoke Device", type="secondary", use_container_width=True):
             try:
                 device_service.revoke_device(
+                    admin_user=current_user,
                     device_id=device.device_id,
-                    actor_id=st.session_state.user.user_id,
                 )
                 st.success(f"Device {device.device_id} revoked.")
                 st.rerun()
@@ -150,12 +162,12 @@ def _render_device_actions(repo: SmartRoadRepository, device_service) -> None:
         st.write("**Rotate Device Key**")
         if st.button("Rotate Key", type="secondary", use_container_width=True):
             try:
-                _new_device, new_secret = device_service.rotate_device_key(
+                new_device = device_service.rotate_device_key(
+                    admin_user=current_user,
                     device_id=device.device_id,
-                    actor_id=st.session_state.user.user_id,
                 )
                 st.success(f"Key rotated for {device.device_id}!")
-                st.info(f"New Secret: {new_secret}")
+                st.info(f"New Secret: {new_device.secret_key}")
                 st.warning("Save this secret! It will not be shown again.")
                 st.rerun()
             except (ValueError, KeyError, RuntimeError) as e:
@@ -171,9 +183,9 @@ def _render_device_actions(repo: SmartRoadRepository, device_service) -> None:
     if st.button("Update Status", use_container_width=True):
         try:
             device_service.change_device_status(
+                admin_user=current_user,
                 device_id=device.device_id,
-                status=DeviceStatus(new_status),
-                actor_id=st.session_state.user.user_id,
+                new_status=DeviceStatus(new_status),
             )
             st.success(f"Device status updated to {new_status}.")
             st.rerun()

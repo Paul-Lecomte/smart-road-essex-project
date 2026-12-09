@@ -2,7 +2,18 @@
 Road detail page for Streamlit dashboard.
 """
 
+import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+# When Streamlit executes this page directly, sys.path[0] is the pages
+# folder and app/dashboard/app.py can shadow the `app` package. Ensure the
+# project root (where the real `app` package lives) takes precedence.
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+if str(_PROJECT_ROOT) in sys.path:
+    sys.path.remove(str(_PROJECT_ROOT))
+sys.path.insert(0, str(_PROJECT_ROOT))
+
 
 import plotly.express as px
 import streamlit as st
@@ -48,8 +59,14 @@ def render_road_detail_page(
     advisory_service = get_advisory_service(repo)
 
     # Evaluate road
-    status = traffic_engine.evaluate_road(road.road_id)
+    status_str = traffic_engine.evaluate_road(road.road_id)
     road_data = traffic_engine.get_road_data(road.road_id)
+    status = {
+        "status": status_str,
+        "message": _status_message(status_str),
+        "average_speed": road_data.average_speed,
+        "vehicle_count": road_data.total_vehicle_count,
+    }
 
     # Current advisory
     advisory = advisory_service.get_latest_advisory(road.road_id)
@@ -65,6 +82,16 @@ def render_road_detail_page(
     st.divider()
 
     _render_historical_charts(road, repo)
+
+
+def _status_message(status: str) -> str:
+    """Human-readable message for a traffic status string."""
+    return {
+        "NORMAL": "Normal traffic conditions",
+        "CONGESTION_REVIEW": "Congestion detected",
+        "NO_DATA": "No recent sensor data",
+        "ERROR": "Error evaluating road",
+    }.get(status, "Unknown status")
 
 
 def _get_accessible_roads(

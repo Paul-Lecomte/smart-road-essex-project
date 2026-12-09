@@ -40,7 +40,7 @@ def check_authentication(auth_service: AuthenticationService) -> bool:
         return False
 
     # Validate session
-    user = auth_service.validate_session(token)
+    user = auth_service.validate_user_session(token)
     if user is None:
         # Session expired or invalid
         st.session_state.authenticated = False

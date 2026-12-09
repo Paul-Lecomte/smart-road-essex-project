@@ -403,6 +403,163 @@ class AuthenticationService:
             del self._user_sessions[sid]
         return len(expired)
 
+    def change_user_role(
+        self,
+        target_user_id: str,
+        new_role: UserRole,
+        actor_id: str,
+    ) -> User:
+        """Change a user's role."""
+        user = self._repository.get_user(target_user_id)
+        if not user:
+            raise ValueError(f"User {target_user_id} not found")
+
+        old_role = user.role.value
+        updated_user = User(
+            user_id=user.user_id,
+            username=user.username,
+            password_hash=user.password_hash,
+            role=new_role,
+            status=user.status,
+            assigned_roads=user.assigned_roads,
+            created_at=user.created_at,
+            last_login=user.last_login,
+            failed_login_attempts=user.failed_login_attempts,
+        )
+        self._repository.update_user(updated_user)
+
+        event = (
+            AuditEvent(
+                event_id=f"evt_{secrets.token_hex(8)}",
+                event_type=AuditEventType.ROLE_CHANGED,
+                timestamp=datetime.now(UTC),
+                actor_id=actor_id,
+                actor_type="user",
+                severity=AuditEventSeverity.INFO,
+                description=f"Role changed for user {target_user_id}: {old_role} -> {new_role.value}",
+            )
+            .with_metadata("target_user_id", target_user_id)
+            .with_metadata("old_role", old_role)
+            .with_metadata("new_role", new_role.value)
+        )
+        self._repository.add_event(event)
+
+        return updated_user
+
+    def change_user_status(
+        self,
+        target_user_id: str,
+        status: UserStatus,
+        actor_id: str,
+    ) -> User:
+        """Change a user's account status."""
+        user = self._repository.get_user(target_user_id)
+        if not user:
+            raise ValueError(f"User {target_user_id} not found")
+
+        old_status = user.status.value
+        updated_user = User(
+            user_id=user.user_id,
+            username=user.username,
+            password_hash=user.password_hash,
+            role=user.role,
+            status=status,
+            assigned_roads=user.assigned_roads,
+            created_at=user.created_at,
+            last_login=user.last_login,
+            failed_login_attempts=user.failed_login_attempts,
+        )
+        self._repository.update_user(updated_user)
+
+        event = (
+            AuditEvent(
+                event_id=f"evt_{secrets.token_hex(8)}",
+                event_type=AuditEventType.ROLE_CHANGED,
+                timestamp=datetime.now(UTC),
+                actor_id=actor_id,
+                actor_type="user",
+                severity=AuditEventSeverity.INFO,
+                description=f"Status changed for user {target_user_id}: {old_status} -> {status.value}",
+            )
+            .with_metadata("target_user_id", target_user_id)
+            .with_metadata("old_status", old_status)
+            .with_metadata("new_status", status.value)
+        )
+        self._repository.add_event(event)
+
+        return updated_user
+
+    def assign_user_roads(
+        self,
+        target_user_id: str,
+        road_ids: set[str],
+        actor_id: str,
+    ) -> User:
+        """Assign roads to a user."""
+        user = self._repository.get_user(target_user_id)
+        if not user:
+            raise ValueError(f"User {target_user_id} not found")
+
+        old_roads = set(user.assigned_roads)
+        updated_user = User(
+            user_id=user.user_id,
+            username=user.username,
+            password_hash=user.password_hash,
+            role=user.role,
+            status=user.status,
+            assigned_roads=frozenset(road_ids),
+            created_at=user.created_at,
+            last_login=user.last_login,
+            failed_login_attempts=user.failed_login_attempts,
+        )
+        self._repository.update_user(updated_user)
+
+        event = (
+            AuditEvent(
+                event_id=f"evt_{secrets.token_hex(8)}",
+                event_type=AuditEventType.ROAD_ASSIGNMENT_CHANGED,
+                timestamp=datetime.now(UTC),
+                actor_id=actor_id,
+                actor_type="user",
+                severity=AuditEventSeverity.INFO,
+                description=f"Road assignment changed for user {target_user_id}",
+            )
+            .with_metadata("target_user_id", target_user_id)
+            .with_metadata("old_roads", ",".join(sorted(old_roads)))
+            .with_metadata("new_roads", ",".join(sorted(road_ids)))
+        )
+        self._repository.add_event(event)
+
+        return updated_user
+
+    def reset_user_password(
+        self,
+        target_user_id: str,
+        new_password: str,
+        actor_id: str,
+    ) -> bool:
+        """Reset a user's password."""
+        user = self._repository.get_user(target_user_id)
+        if not user:
+            raise ValueError(f"User {target_user_id} not found")
+
+        new_hash = self._security.hash_password(new_password)
+        updated_user = user.with_password_hash(new_hash)
+        self._repository.update_user(updated_user)
+
+        event = AuditEvent(
+            event_id=f"evt_{secrets.token_hex(8)}",
+            event_type=AuditEventType.PASSWORD_CHANGED,
+            timestamp=datetime.now(UTC),
+            actor_id=actor_id,
+            actor_type="user",
+            severity=AuditEventSeverity.INFO,
+            description=f"Password reset for user {target_user_id}",
+        )
+        self._repository.add_event(event)
+
+        return True
+
 
 # Global authentication service instance
 _auth_service: AuthenticationService | None = None

@@ -93,9 +93,11 @@ def login(username: str, password: str):
         user, token = ctx.auth_service.authenticate_user(username, password)
         ctx.current_user = user
         ctx.current_token = token
-        click.echo(f"✅ Login successful. Welcome, {user.username} ({user.role.value})")
-    except (ValueError, KeyError) as e:
-        click.echo(f"❌ Login failed: {e}")
+        click.echo(
+            f"[OK] Login successful. Welcome, {user.username} ({user.role.value})"
+        )
+    except Exception as e:
+        click.echo(f"[ERROR] Login failed: {e}")
         sys.exit(1)
 
 
@@ -107,7 +109,7 @@ def logout():
 
     ctx.current_user = None
     ctx.current_token = None
-    click.echo("✅ Logged out successfully.")
+    click.echo("[OK] Logged out successfully.")
 
 
 @main.command()
@@ -138,7 +140,7 @@ def roads():
             [
                 road.road_id,
                 road.name,
-                len(road.device_ids),
+                len(road.devices),
             ]
         )
 
@@ -162,39 +164,38 @@ def road(road_id: str):
         return
 
     traffic_engine = get_traffic_engine(repo)
-    status = traffic_engine.evaluate_road(road_id)
+    status_str = traffic_engine.evaluate_road(road_id)
     road_data = traffic_engine.get_road_data(road_id)
 
-    click.echo(f"\n🛣️  {road.name} ({road.road_id})")
-    click.echo(f"Status: {status.get('status', 'UNKNOWN')}")
-    click.echo(f"Message: {status.get('message', 'No data')}")
+    status_config = {
+        "NORMAL": ("🟢", "Normal"),
+        "CONGESTION_REVIEW": ("🔴", "Congestion Review"),
+        "NO_DATA": ("🟡", "No Data"),
+    }
+    icon, label = status_config.get(status_str, ("⚪", "Unknown"))
 
-    if status.get("average_speed") is not None:
-        click.echo(f"Average Speed: {status['average_speed']:.1f} km/h")
-    if status.get("vehicle_count") is not None:
-        click.echo(f"Vehicle Count: {status['vehicle_count']}")
+    click.echo(f"\n[ROAD] {road.name} ({road.road_id})")
+    click.echo(f"Status: {icon} {label}")
 
-    click.echo(f"\nSensors ({len(road_data.get('devices', {}))}):")
-    for device_id, data in road_data.get("devices", {}).items():
-        device = data.get("device")
-        latest = data.get("latest_reading")
-        click.echo(
-            f"  - {device_id} ({device.device_type.value if device else 'Unknown'}): ",
-            nl=False,
-        )
-        if latest:
-            if latest.reading_type.value == "camera":
-                click.echo(f"Vehicle Count: {latest.vehicle_count}")
-            elif latest.reading_type.value == "speed_sensor":
-                click.echo(
-                    f"Avg Speed: {latest.average_speed:.1f} km/h, Vehicles: {latest.vehicle_count}"
-                )
-            elif latest.reading_type.value == "traffic_light":
-                click.echo(
-                    f"Phase: {latest.signal_phase}, Fault: {latest.fault_status}"
-                )
-        else:
-            click.echo("No readings")
+    if road_data.average_speed is not None:
+        click.echo(f"Average Speed: {road_data.average_speed:.1f} km/h")
+    if road_data.total_vehicle_count is not None:
+        click.echo(f"Vehicle Count: {road_data.total_vehicle_count}")
+
+    latest_readings = road_data.latest_readings
+    click.echo(f"\nSensors ({len(latest_readings)}):")
+    for device_id, reading in latest_readings.items():
+        click.echo(f"  - {device_id} ({reading.reading_type.value}): ", nl=False)
+        if reading.reading_type.value == "camera":
+            click.echo(f"Vehicle Count: {reading.vehicle_count}")
+        elif reading.reading_type.value == "speed_sensor":
+            click.echo(
+                f"Avg Speed: {reading.average_speed:.1f} km/h, Vehicles: {reading.vehicle_count}"
+            )
+        elif reading.reading_type.value == "traffic_light":
+            click.echo(f"Phase: {reading.signal_phase}, Fault: {reading.fault_status}")
+    if not latest_readings:
+        click.echo("  No recent readings")
 
 
 @main.command()
@@ -212,7 +213,7 @@ def advisory(road_id: str):
         click.echo(f"No advisory available for {road_id}.")
         return
 
-    click.echo(f"\n📋 Advisory for {road_id}")
+    click.echo(f"\n[ADVISORY] Advisory for {road_id}")
     click.echo(f"Advisory ID: {advisory.advisory_id}")
     click.echo(f"Status: {advisory.status.value}")
     click.echo(f"Message: {advisory.message}")
@@ -459,17 +460,16 @@ def status():
 
     for road in accessible_roads:
         status = traffic_engine.evaluate_road(road.road_id)
-        s = status.get("status", "UNKNOWN")
-        if s == "CONGESTION_REVIEW":
+        if status == "CONGESTION_REVIEW":
             congestion += 1
-        elif s == "NORMAL":
+        elif status == "NORMAL":
             normal += 1
-        elif s == "NO_DATA":
+        elif status == "NO_DATA":
             no_data += 1
 
     click.echo(f"  🚨 Congestion Review: {congestion}")
-    click.echo(f"  ✅ Normal: {normal}")
-    click.echo(f"  📭 No Data: {no_data}")
+    click.echo(f"  [OK] Normal: {normal}")
+    click.echo(f"  [NONE] No Data: {no_data}")
 
     # Show advisories
     click.echo("\nCurrent Advisories:")

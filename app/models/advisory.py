@@ -31,7 +31,7 @@ class Advisory:
     message: str
     average_speed: float | None = None
     vehicle_count: int | None = None
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     expires_at: datetime | None = None
     signature: str = ""
     # Source readings used for this advisory
@@ -52,7 +52,13 @@ class Advisory:
         """Check if advisory has expired."""
         if self.expires_at is None:
             return False
-        return datetime.now(UTC) > self.expires_at
+        now = datetime.now(UTC)
+        expires_at = self.expires_at
+        # Handle both naive and aware datetimes for comparison
+        if expires_at.tzinfo is None:
+            # Assume naive datetimes are in UTC
+            expires_at = expires_at.replace(tzinfo=UTC)
+        return now > expires_at
 
     def is_valid(self) -> bool:
         """Check if advisory is currently valid (not expired)."""

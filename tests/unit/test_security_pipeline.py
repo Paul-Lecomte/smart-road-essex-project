@@ -7,6 +7,7 @@ import time
 from datetime import UTC, datetime
 
 import pytest
+from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.core.security import SecurityManager
@@ -736,7 +737,7 @@ class TestPayloadSchemas:
 
     def test_camera_payload_negative_vehicle_count_invalid(self):
         """Test camera payload with negative vehicle count."""
-        with pytest.raises(Exception):  # Pydantic ValidationError
+        with pytest.raises(ValidationError):  # Pydantic ValidationError
             CameraReadingPayload(
                 reading_id="r_001",
                 device_id="cam_001",
@@ -763,7 +764,7 @@ class TestPayloadSchemas:
 
     def test_speed_payload_high_speed_invalid(self):
         """Test speed sensor payload with implausible speed."""
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             SpeedSensorReadingPayload(
                 reading_id="r_001",
                 device_id="speed_001",
@@ -791,7 +792,7 @@ class TestPayloadSchemas:
 
     def test_light_payload_invalid_phase(self):
         """Test traffic light payload with invalid signal phase."""
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             TrafficLightReadingPayload(
                 reading_id="r_001",
                 device_id="light_001",

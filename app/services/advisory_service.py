@@ -84,7 +84,7 @@ class AdvisoryService:
         source_reading_ids = frozenset(road_data.latest_readings.keys())
 
         # Create advisory
-        now = datetime.now()
+        now = datetime.now(UTC)
         expires_at = now + timedelta(seconds=self.DEFAULT_ADVISORY_TTL)
 
         advisory = Advisory(

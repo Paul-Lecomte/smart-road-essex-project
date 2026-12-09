@@ -2,6 +2,18 @@
 Advisories page for Streamlit dashboard.
 """
 
+import sys
+from pathlib import Path
+
+# When Streamlit executes this page directly, sys.path[0] is the pages
+# folder and app/dashboard/app.py can shadow the `app` package. Ensure the
+# project root (where the real `app` package lives) takes precedence.
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+if str(_PROJECT_ROOT) in sys.path:
+    sys.path.remove(str(_PROJECT_ROOT))
+sys.path.insert(0, str(_PROJECT_ROOT))
+
+
 import streamlit as st
 
 from app.models.user import User

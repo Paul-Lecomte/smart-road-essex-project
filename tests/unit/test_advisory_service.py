@@ -4,7 +4,7 @@ Unit tests for the Advisory Service (Phase 7).
 Tests advisory generation, signing, verification, and expiry.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.models.advisory import Advisory, AdvisoryStatus
 from app.models.device import Device, DeviceStatus, DeviceType
@@ -519,8 +519,8 @@ class TestAdvisoryModel:
         assert advisory.is_expired() is False
         assert advisory.is_valid() is True
 
-        # Expired - use UTC to match model's datetime.utcnow()
-        past = datetime.utcnow() - timedelta(hours=1)
+        # Expired - use UTC to match model's datetime.now(UTC)
+        past = datetime.now(UTC) - timedelta(hours=1)
         advisory2 = Advisory(
             advisory_id="adv_002",
             road_id="ROAD_A",

@@ -2,12 +2,12 @@
 Unit tests for RetentionService.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock, patch
 
 import pytest
 
-from app.core.exceptions import ConfigurationError
+from app.core.exceptions import ConfigurationError, DatabaseError
 from app.models.audit_event import AuditEventSeverity, AuditEventType
 from app.models.user import User, UserRole, UserStatus
 from app.services.retention_service import RetentionService
@@ -54,13 +54,13 @@ class TestRetentionService:
         # Verify archive was called with correct date (7 days ago)
         mock_repo.archive_old_readings.assert_called_once()
         archive_arg = mock_repo.archive_old_readings.call_args[0][0]
-        expected = datetime.utcnow() - timedelta(days=7)
+        expected = datetime.now(UTC) - timedelta(days=7)
         assert abs((archive_arg - expected).total_seconds()) < 2
 
         # Verify delete was called with correct date (30 days ago)
         mock_repo.delete_archived_readings.assert_called_once()
         delete_arg = mock_repo.delete_archived_readings.call_args[0][0]
-        expected = datetime.utcnow() - timedelta(days=30)
+        expected = datetime.now(UTC) - timedelta(days=30)
         assert abs((delete_arg - expected).total_seconds()) < 2
 
         # Verify audit events logged
@@ -70,7 +70,7 @@ class TestRetentionService:
         self, retention_service, mock_repo, mock_audit_service
     ):
         """Test retention job handles archive error."""
-        mock_repo.archive_old_readings.side_effect = Exception("Archive failed")
+        mock_repo.archive_old_readings.side_effect = DatabaseError("Archive failed")
 
         results = retention_service.run_retention_job()
 
@@ -83,7 +83,7 @@ class TestRetentionService:
         self, retention_service, mock_repo, mock_audit_service
     ):
         """Test retention job handles delete error."""
-        mock_repo.delete_archived_readings.side_effect = Exception("Delete failed")
+        mock_repo.delete_archived_readings.side_effect = DatabaseError("Delete failed")
 
         results = retention_service.run_retention_job()
 
@@ -92,7 +92,7 @@ class TestRetentionService:
 
     def test_archive_readings(self, retention_service, mock_repo, mock_audit_service):
         """Test manual archive operation."""
-        before_date = datetime.utcnow() - timedelta(days=7)
+        before_date = datetime.now(UTC) - timedelta(days=7)
         count = retention_service.archive_readings(before_date)
 
         assert count == 5
@@ -105,7 +105,7 @@ class TestRetentionService:
         self, retention_service, mock_repo, mock_audit_service
     ):
         """Test manual delete operation."""
-        before_date = datetime.utcnow() - timedelta(days=30)
+        before_date = datetime.now(UTC) - timedelta(days=30)
         count = retention_service.delete_archived_readings(before_date)
 
         assert count == 3
@@ -140,8 +140,8 @@ class TestRetentionService:
             role=UserRole.OPERATOR,
             status=UserStatus.ACTIVE,
             assigned_roads=frozenset(["ROAD_A", "ROAD_B"]),
-            created_at=datetime.utcnow(),
-            last_login=datetime.utcnow(),
+            created_at=datetime.now(UTC),
+            last_login=datetime.now(UTC),
         )
         mock_repo.get_user.return_value = user
 

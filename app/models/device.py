@@ -41,7 +41,7 @@ class Device:
     secret_key: str = ""  # HMAC secret for signing readings
     name: str = ""
     description: str = ""
-    registered_at: datetime = field(default_factory=datetime.utcnow)
+    registered_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     last_seen: datetime | None = None
     key_rotated_at: datetime | None = None
     metadata: frozenset[tuple[str, str]] = field(default_factory=frozenset)

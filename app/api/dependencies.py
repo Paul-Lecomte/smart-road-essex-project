@@ -238,11 +238,7 @@ async def get_optional_user(
         return None
 
     session_token = authorization[7:]
-    session = auth_service.validate_session(session_token)
-    if not session:
-        return None
-
-    user = auth_service.get_user(session.user_id)
+    user = auth_service.validate_user_session(session_token)
     if not user or user.status != UserStatus.ACTIVE:
         return None
 

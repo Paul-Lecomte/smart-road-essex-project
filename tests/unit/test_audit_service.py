@@ -2,7 +2,7 @@
 Unit tests for AuditService.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
 import pytest
@@ -54,7 +54,7 @@ class TestAuditService:
         event = AuditEvent(
             event_id="evt_001",
             event_type=AuditEventType.LOGIN_SUCCESS,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             actor_id="user_001",
             actor_type="user",
             severity=AuditEventSeverity.INFO,

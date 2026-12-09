@@ -2,10 +2,23 @@
 Sensor simulator page for Streamlit dashboard.
 """
 
+import json
+import sys
 from datetime import UTC, datetime
+from pathlib import Path
+
+# When Streamlit executes this page directly, sys.path[0] is the pages
+# folder and app/dashboard/app.py can shadow the `app` package. Ensure the
+# project root (where the real `app` package lives) takes precedence.
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+if str(_PROJECT_ROOT) in sys.path:
+    sys.path.remove(str(_PROJECT_ROOT))
+sys.path.insert(0, str(_PROJECT_ROOT))
+
 
 import streamlit as st
 
+from app.core.security import get_security_manager
 from app.models.device import Device, DeviceType
 from app.models.user import User
 from app.repositories.repository import SmartRoadRepository
@@ -179,19 +192,32 @@ def _submit_camera_reading(
 ) -> None:
     """Submit camera reading through security pipeline."""
     pipeline = get_security_pipeline(repo)
+    security = get_security_manager()
 
-    payload = CameraReadingPayload(
-        device_id=device.device_id,
-        road_id=device.road_id,
-        timestamp=datetime.now(UTC).isoformat() + "Z",
-        reading_type="camera",
-        vehicle_count=vehicle_count,
-        nonce=nonce,
-        signature=signature,
-    )
+    timestamp = datetime.now(UTC)
+    timestamp_str = timestamp.isoformat() + "Z"
+    timestamp_unix = timestamp.timestamp()
+
+    payload_dict = {
+        "device_id": device.device_id,
+        "road_id": device.road_id,
+        "timestamp": timestamp_str,
+        "reading_type": "camera",
+        "vehicle_count": vehicle_count,
+        "nonce": nonce,
+    }
+    payload_bytes = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+
+    # Compute HMAC signature server-side using device's secret key
+    computed_signature = security.generate_hmac(payload_bytes, device.secret_key.encode())
 
     with st.spinner("Processing through security pipeline..."):
-        result = pipeline.process_reading(payload.model_dump())
+        result = pipeline.process_reading(
+            payload=payload_bytes,
+            signature=computed_signature,
+            timestamp=timestamp_unix,
+            nonce=nonce,
+        )
 
     _display_pipeline_result(result)
 
@@ -206,20 +232,33 @@ def _submit_speed_sensor_reading(
 ) -> None:
     """Submit speed sensor reading through security pipeline."""
     pipeline = get_security_pipeline(repo)
+    security = get_security_manager()
 
-    payload = SpeedSensorReadingPayload(
-        device_id=device.device_id,
-        road_id=device.road_id,
-        timestamp=datetime.now(UTC).isoformat() + "Z",
-        reading_type="speed_sensor",
-        average_speed=average_speed,
-        vehicle_count=vehicle_count,
-        nonce=nonce,
-        signature=signature,
-    )
+    timestamp = datetime.now(UTC)
+    timestamp_str = timestamp.isoformat() + "Z"
+    timestamp_unix = timestamp.timestamp()
+
+    payload_dict = {
+        "device_id": device.device_id,
+        "road_id": device.road_id,
+        "timestamp": timestamp_str,
+        "reading_type": "speed_sensor",
+        "average_speed": average_speed,
+        "vehicle_count": vehicle_count,
+        "nonce": nonce,
+    }
+    payload_bytes = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+
+    # Compute HMAC signature server-side using device's secret key
+    computed_signature = security.generate_hmac(payload_bytes, device.secret_key.encode())
 
     with st.spinner("Processing through security pipeline..."):
-        result = pipeline.process_reading(payload.model_dump())
+        result = pipeline.process_reading(
+            payload=payload_bytes,
+            signature=computed_signature,
+            timestamp=timestamp_unix,
+            nonce=nonce,
+        )
 
     _display_pipeline_result(result)
 
@@ -234,30 +273,45 @@ def _submit_traffic_light_reading(
 ) -> None:
     """Submit traffic light reading through security pipeline."""
     pipeline = get_security_pipeline(repo)
+    security = get_security_manager()
 
-    payload = TrafficLightReadingPayload(
-        device_id=device.device_id,
-        road_id=device.road_id,
-        timestamp=datetime.now(UTC).isoformat() + "Z",
-        reading_type="traffic_light",
-        signal_phase=signal_phase,
-        fault_status=fault_status,
-        nonce=nonce,
-        signature=signature,
-    )
+    timestamp = datetime.now(UTC)
+    timestamp_str = timestamp.isoformat() + "Z"
+    timestamp_unix = timestamp.timestamp()
+
+    payload_dict = {
+        "device_id": device.device_id,
+        "road_id": device.road_id,
+        "timestamp": timestamp_str,
+        "reading_type": "traffic_light",
+        "signal_phase": signal_phase,
+        "fault_status": fault_status,
+        "nonce": nonce,
+    }
+    payload_bytes = json.dumps(payload_dict, sort_keys=True, separators=(",", ":")).encode()
+
+    # Compute HMAC signature server-side using device's secret key
+    computed_signature = security.generate_hmac(payload_bytes, device.secret_key.encode())
 
     with st.spinner("Processing through security pipeline..."):
-        result = pipeline.process_reading(payload.model_dump())
+        result = pipeline.process_reading(
+            payload=payload_bytes,
+            signature=computed_signature,
+            timestamp=timestamp_unix,
+            nonce=nonce,
+        )
 
     _display_pipeline_result(result)
 
 
 def _display_pipeline_result(result) -> None:
     """Display security pipeline processing result."""
-    if result.accepted:
+    if result.success:
         st.success("✅ Reading accepted and processed!")
-        st.write(f"**Reading ID:** {result.reading_id}")
-        st.write(f"**Message:** {result.message}")
+        if result.reading:
+            st.write(f"**Reading ID:** {result.reading.reading_id}")
+            st.write(f"**Type:** {result.reading.reading_type.value}")
+            st.write(f"**Road:** {result.reading.road_id}")
 
         if result.audit_event:
             with st.expander("Audit Event"):
@@ -267,8 +321,8 @@ def _display_pipeline_result(result) -> None:
                 st.write(f"**Description:** {result.audit_event.description}")
     else:
         st.error("❌ Reading rejected!")
-        st.write(f"**Error:** {result.error_type}")
-        st.write(f"**Message:** {result.message}")
+        st.write(f"**Error:** {result.error_code}")
+        st.write(f"**Message:** {result.error_message}")
 
         if result.audit_event:
             with st.expander("Audit Event (Rejection)"):

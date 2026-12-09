@@ -2,6 +2,18 @@
 User management page for Streamlit dashboard (Admin only).
 """
 
+import sys
+from pathlib import Path
+
+# When Streamlit executes this page directly, sys.path[0] is the pages
+# folder and app/dashboard/app.py can shadow the `app` package. Ensure the
+# project root (where the real `app` package lives) takes precedence.
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+if str(_PROJECT_ROOT) in sys.path:
+    sys.path.remove(str(_PROJECT_ROOT))
+sys.path.insert(0, str(_PROJECT_ROOT))
+
+
 import streamlit as st
 
 from app.models.user import User, UserRole, UserStatus
@@ -235,9 +247,7 @@ def _render_create_user(auth_service) -> None:
                         username=username,
                         password=password,
                         role=UserRole(role),
-                        status=UserStatus(status),
                         assigned_roads=set(assigned_roads) if assigned_roads else set(),
-                        actor_id=st.session_state.user.user_id,
                     )
                     st.success(f"User {username} created successfully!")
                     st.rerun()

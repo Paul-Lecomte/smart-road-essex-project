@@ -250,6 +250,10 @@ class SQLiteRepository(SmartRoadRepository):
 
     def _seed_initial_data(self) -> None:
         """Seed initial data if tables are empty."""
+        from app.core.security import get_security_manager
+
+        security = get_security_manager()
+
         with self._get_connection() as conn:
             # Check if roads exist
             cursor = conn.execute("SELECT COUNT(*) as count FROM roads")
@@ -280,6 +284,112 @@ class SQLiteRepository(SmartRoadRepository):
                 ]
                 for road in roads:
                     self.add_road(road)
+
+            # Check if users exist
+            cursor = conn.execute("SELECT COUNT(*) as count FROM users")
+            if cursor.fetchone()["count"] == 0:
+                # Seed default users
+                users = [
+                    (
+                        "user_admin_001",
+                        "admin",
+                        "admin123",
+                        UserRole.ADMIN,
+                        UserStatus.ACTIVE,
+                        frozenset(),
+                    ),
+                    (
+                        "user_operator_001",
+                        "operator",
+                        "operator123",
+                        UserRole.OPERATOR,
+                        UserStatus.ACTIVE,
+                        frozenset(["ROAD_A"]),
+                    ),
+                    (
+                        "user_auditor_001",
+                        "auditor",
+                        "auditor123",
+                        UserRole.AUDITOR,
+                        UserStatus.ACTIVE,
+                        frozenset(),
+                    ),
+                ]
+                for user_id, username, password, role, status, assigned_roads in users:
+                    user = User(
+                        user_id=user_id,
+                        username=username,
+                        password_hash=security.hash_password(password),
+                        role=role,
+                        status=status,
+                        assigned_roads=assigned_roads,
+                    )
+                    self.add_user(user)
+
+            # Check if devices exist
+            cursor = conn.execute("SELECT COUNT(*) as count FROM devices")
+            if cursor.fetchone()["count"] == 0:
+                # Seed devices for each road
+                device_specs = [
+                    (
+                        "cam_road_a_001",
+                        DeviceType.CAMERA,
+                        "ROAD_A",
+                        "Camera ROAD_A-1",
+                        "Main camera on Road A",
+                    ),
+                    (
+                        "speed_road_a_001",
+                        DeviceType.SPEED_SENSOR,
+                        "ROAD_A",
+                        "Speed Sensor ROAD_A-1",
+                        "Speed sensor on Road A",
+                    ),
+                    (
+                        "light_road_a_001",
+                        DeviceType.TRAFFIC_LIGHT,
+                        "ROAD_A",
+                        "Traffic Light ROAD_A-1",
+                        "Traffic light on Road A",
+                    ),
+                    (
+                        "cam_road_b_001",
+                        DeviceType.CAMERA,
+                        "ROAD_B",
+                        "Camera ROAD_B-1",
+                        "Main camera on Road B",
+                    ),
+                    (
+                        "speed_road_b_001",
+                        DeviceType.SPEED_SENSOR,
+                        "ROAD_B",
+                        "Speed Sensor ROAD_B-1",
+                        "Speed sensor on Road B",
+                    ),
+                    (
+                        "cam_road_c_001",
+                        DeviceType.CAMERA,
+                        "ROAD_C",
+                        "Camera ROAD_C-1",
+                        "Main camera on Road C",
+                    ),
+                ]
+                for device_id, device_type, road_id, name, desc in device_specs:
+                    device = Device(
+                        device_id=device_id,
+                        device_type=device_type,
+                        road_id=road_id,
+                        status=DeviceStatus.ACTIVE,
+                        secret_key=security.generate_device_secret(),
+                        name=name,
+                        description=desc,
+                    )
+                    self.register_device(device)
+                    # Update road with device assignment
+                    road = self.get_road(road_id)
+                    if road:
+                        updated_road = road.with_device(device_id)
+                        self.update_road(updated_road)
 
     def close(self) -> None:
         """Close the database connection."""

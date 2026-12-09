@@ -5,7 +5,7 @@ Represents validated sensor observations with security envelope.
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 
 
@@ -42,7 +42,7 @@ class Reading:
     nonce: str = ""
     signature: str = ""
     # Processing metadata
-    received_at: datetime = field(default_factory=datetime.utcnow)
+    received_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     processed: bool = False
     encrypted_data: bytes | None = None
 
