@@ -5,7 +5,7 @@ Converts traffic engine results into structured, signed road-level advisories.
 """
 
 import secrets
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
 
 from app.core.config import get_settings

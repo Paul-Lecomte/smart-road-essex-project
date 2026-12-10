@@ -23,12 +23,7 @@ from app.models.device import Device, DeviceType
 from app.models.user import User
 from app.repositories.repository import SmartRoadRepository
 from app.services.authorization import AuthorizationService
-from app.services.security_pipeline import (
-    CameraReadingPayload,
-    SpeedSensorReadingPayload,
-    TrafficLightReadingPayload,
-    get_security_pipeline,
-)
+from app.services.security_pipeline import get_security_pipeline
 
 
 def render_sensor_simulator_page(
@@ -195,10 +190,12 @@ def _submit_camera_reading(
     security = get_security_manager()
 
     timestamp = datetime.now(UTC)
-    timestamp_str = timestamp.isoformat() + "Z"
+    timestamp_str = timestamp.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     timestamp_unix = timestamp.timestamp()
 
+    reading_id = f"rdg_{secrets.token_hex(8)}"
     payload_dict = {
+        "reading_id": reading_id,
         "device_id": device.device_id,
         "road_id": device.road_id,
         "timestamp": timestamp_str,
@@ -235,10 +232,12 @@ def _submit_speed_sensor_reading(
     security = get_security_manager()
 
     timestamp = datetime.now(UTC)
-    timestamp_str = timestamp.isoformat() + "Z"
+    timestamp_str = timestamp.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     timestamp_unix = timestamp.timestamp()
 
+    reading_id = f"rdg_{secrets.token_hex(8)}"
     payload_dict = {
+        "reading_id": reading_id,
         "device_id": device.device_id,
         "road_id": device.road_id,
         "timestamp": timestamp_str,
@@ -276,10 +275,12 @@ def _submit_traffic_light_reading(
     security = get_security_manager()
 
     timestamp = datetime.now(UTC)
-    timestamp_str = timestamp.isoformat() + "Z"
+    timestamp_str = timestamp.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     timestamp_unix = timestamp.timestamp()
 
+    reading_id = f"rdg_{secrets.token_hex(8)}"
     payload_dict = {
+        "reading_id": reading_id,
         "device_id": device.device_id,
         "road_id": device.road_id,
         "timestamp": timestamp_str,

@@ -224,7 +224,7 @@ def _render_create_user(auth_service) -> None:
         )
         confirm_password = st.text_input("Confirm Password", type="password")
         role = st.selectbox("Role", options=[r.value for r in UserRole])
-        status = st.selectbox("Status", options=[s.value for s in UserStatus], index=0)
+        _status = st.selectbox("Status", options=[s.value for s in UserStatus], index=0)
 
         all_roads = st.session_state.repository.list_roads()
         road_options = [r.road_id for r in all_roads]

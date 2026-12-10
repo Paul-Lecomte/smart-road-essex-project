@@ -54,10 +54,10 @@ def render_devices_page(
         _render_device_list(repo, device_service)
 
     with tab2:
-        _render_register_device(device_service)
+        _render_register_device(device_service, current_user)
 
     with tab3:
-        _render_device_actions(repo, device_service)
+        _render_device_actions(repo, device_service, current_user)
 
 
 def _render_device_list(repo: SmartRoadRepository, device_service) -> None:
@@ -99,7 +99,7 @@ def _render_device_list(repo: SmartRoadRepository, device_service) -> None:
     st.dataframe(device_data, use_container_width=True, hide_index=True)
 
 
-def _render_register_device(device_service) -> None:
+def _render_register_device(device_service, current_user: User) -> None:
     """Render form to register a new device."""
     st.subheader("Register New Device")
 
@@ -130,7 +130,9 @@ def _render_register_device(device_service) -> None:
                     st.error(f"Registration failed: {e}")
 
 
-def _render_device_actions(repo: SmartRoadRepository, device_service) -> None:
+def _render_device_actions(
+    repo: SmartRoadRepository, device_service, current_user: User
+) -> None:
     """Render device action forms."""
     st.subheader("Device Actions")
 

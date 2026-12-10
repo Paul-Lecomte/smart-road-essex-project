@@ -12,6 +12,7 @@ import click
 from tabulate import tabulate
 
 from app.core.config import get_settings
+from app.core.exceptions import AuthenticationError
 from app.models.audit_event import AuditEventType
 from app.models.user import User, UserRole
 from app.repositories.sqlite_repository import SQLiteRepository
@@ -96,7 +97,7 @@ def login(username: str, password: str):
         click.echo(
             f"[OK] Login successful. Welcome, {user.username} ({user.role.value})"
         )
-    except Exception as e:
+    except (ValueError, KeyError, RuntimeError, AuthenticationError) as e:
         click.echo(f"[ERROR] Login failed: {e}")
         sys.exit(1)
 

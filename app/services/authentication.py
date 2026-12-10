@@ -13,7 +13,7 @@ from app.core.exceptions import AuthenticationError, ConfigurationError
 from app.core.security import get_security_manager
 from app.models.audit_event import AuditEvent, AuditEventSeverity, AuditEventType
 from app.models.device import Device
-from app.models.user import User, UserRole
+from app.models.user import User, UserRole, UserStatus
 from app.repositories.repository import SmartRoadRepository
 
 
