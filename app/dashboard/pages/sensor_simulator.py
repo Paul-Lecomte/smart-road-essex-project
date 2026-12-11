@@ -3,6 +3,7 @@ Sensor simulator page for Streamlit dashboard.
 """
 
 import json
+import secrets
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
