@@ -7,7 +7,7 @@ from validated sensor readings.
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from app.core.config import get_settings
 from app.models.device import DeviceStatus
@@ -219,7 +219,7 @@ class TrafficEngine:
 
         # Filter by device status and freshness
         freshness_window = self._settings.reading_freshness_window
-        now = datetime.now()
+        now = datetime.now(UTC)
         valid_readings = {}
 
         for device in active_devices:

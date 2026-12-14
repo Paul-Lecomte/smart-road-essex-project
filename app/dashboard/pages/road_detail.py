@@ -160,7 +160,7 @@ def _render_sensor_status(road, road_data) -> None:
     """Render sensor status for the road."""
     st.subheader("Sensor Status")
 
-    devices = road_data.get("devices", {}) if road_data else {}
+    devices = road_data.latest_readings if road_data else {}
 
     if not devices:
         st.info("No sensors assigned to this road.")

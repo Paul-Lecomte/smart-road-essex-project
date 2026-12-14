@@ -89,13 +89,13 @@ def render_advisories_page(
 
     advisories = []
     if selected_history_road:
-        advisories = advisory_service.get_road_advisories(
+        advisories = advisory_service.get_valid_advisories(
             selected_history_road, limit=50
         )
     else:
         for road in accessible_roads:
             advisories.extend(
-                advisory_service.get_road_advisories(road.road_id, limit=20)
+                advisory_service.get_valid_advisories(road.road_id, limit=20)
             )
 
     # Sort by created_at descending
@@ -184,6 +184,6 @@ def _render_road_advisory(road, advisory_service, traffic_engine) -> None:
 
         # Show traffic engine evaluation
         status = traffic_engine.evaluate_road(road.road_id)
-        if status.get("status") != "NO_DATA":
-            st.write(f"**Engine Status:** {status.get('status')}")
-            st.write(f"**Message:** {status.get('message')}")
+        if status != "NO_DATA":
+            st.write(f"**Engine Status:** {status}")
+            st.write(f"**Message:** {status}")

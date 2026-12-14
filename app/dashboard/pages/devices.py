@@ -89,8 +89,8 @@ def _render_device_list(repo: SmartRoadRepository, device_service) -> None:
                     else "Never"
                 ),
                 "Key Rotated": (
-                    device.last_key_rotation.strftime("%Y-%m-%d %H:%M")
-                    if device.last_key_rotation
+                    device.key_rotated_at.strftime("%Y-%m-%d %H:%M")
+                    if device.key_rotated_at
                     else "Never"
                 ),
             }

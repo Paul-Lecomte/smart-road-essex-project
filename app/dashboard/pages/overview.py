@@ -216,7 +216,7 @@ def _render_recent_advisories(roads: list, advisory_service) -> None:
 
     advisories = []
     for road in roads:
-        road_advisories = advisory_service.get_road_advisories(road.road_id, limit=5)
+        road_advisories = [advisory_service.get_latest_advisory(road.road_id)] if advisory_service.get_latest_advisory(road.road_id) else []
         for adv in road_advisories:
             advisories.append(
                 {

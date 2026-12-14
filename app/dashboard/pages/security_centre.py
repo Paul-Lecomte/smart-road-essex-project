@@ -156,16 +156,16 @@ def _render_login_activity(repo: SmartRoadRepository, current_user: User) -> Non
     login_events = [
         e
         for e in events
-        if e.event_type in (AuditEventType.USER_LOGIN, AuditEventType.USER_LOGIN_FAILED)
+        if e.event_type in (AuditEventType.LOGIN_SUCCESS, AuditEventType.LOGIN_FAILED)
     ]
 
     if login_events:
         # Separate success and failure
         successes = [
-            e for e in login_events if e.event_type == AuditEventType.USER_LOGIN
+            e for e in login_events if e.event_type == AuditEventType.LOGIN_SUCCESS
         ]
         failures = [
-            e for e in login_events if e.event_type == AuditEventType.USER_LOGIN_FAILED
+            e for e in login_events if e.event_type == AuditEventType.LOGIN_FAILED
         ]
 
         col1, col2 = st.columns(2)
@@ -182,7 +182,7 @@ def _render_login_activity(repo: SmartRoadRepository, current_user: User) -> Non
         for event in sorted(login_events, key=lambda x: x.timestamp, reverse=True)[:50]:
             status = (
                 "✅ Success"
-                if event.event_type == AuditEventType.USER_LOGIN
+                if event.event_type == AuditEventType.LOGIN_SUCCESS
                 else "❌ Failed"
             )
             login_data.append(
@@ -220,8 +220,8 @@ def _render_rejected_readings(repo: SmartRoadRepository, current_user: User) -> 
                     "Time": event.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
                     "Device": event.device_id,
                     "Road": event.road_id or "N/A",
-                    "Error Type": metadata.get("error_type", "Unknown"),
-                    "Reason": metadata.get("reason", event.description),
+                    "Error Type": next((v for k, v in metadata if k == "error_type"), "Unknown"),
+                    "Reason": next((v for k, v in metadata if k == "reason"), event.description),
                     "Severity": event.severity.value,
                 }
             )
