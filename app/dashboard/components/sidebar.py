@@ -1,127 +1,34 @@
+"""Sidebar component for the Streamlit dashboard.
+Provides the navigation sidebar for authenticated users.
 """
-Sidebar navigation component for Streamlit dashboard.
-"""
-
-from typing import Literal
 
 import streamlit as st
 
-from app.dashboard.components.auth import (
-    logout,
-)
-from app.models.user import User, UserRole
-from app.services.authorization import AuthorizationService
-
-PageName = Literal[
-    "overview",
-    "road_detail",
-    "devices",
-    "advisories",
-    "security_centre",
-    "user_management",
-    "sensor_simulator",
-    "weather",
-]
+from app.models.user import UserRole
 
 
-def render_sidebar(user: User, authz_service: AuthorizationService) -> PageName:
-    """
-    Render the sidebar navigation and return selected page.
+def render_sidebar(current_user: UserRole, authz_service) -> str:
+    """Render the sidebar navigation and return the selected page.
 
     Args:
-        user: Currently authenticated user.
+        current_user: The currently authenticated user.
         authz_service: Authorization service instance.
 
     Returns:
-        Selected page name.
+        The name of the selected page.
     """
-    with st.sidebar:
-        st.title("🚦 SmartRoad")
-        st.caption("Traffic Advisory Dashboard")
+    st.sidebar.title(f"Welcome, {current_user.username}")
+    st.sidebar.divider()
 
-        # User info
-        st.divider()
-        st.write(f"**Logged in as:** {user.username}")
-        st.write(f"**Role:** {user.role.value.title()}")
-        if user.assigned_roads:
-            st.write(f"**Assigned Roads:** {', '.join(sorted(user.assigned_roads))}")
+    # Determine which pages the user can access based on their role
+    page_options = ["overview"]
 
-        # Logout button
-        if st.button("🚪 Logout", use_container_width=True):
-            logout()
-            st.rerun()
+    if current_user.role == UserRole.ADMIN:
+        page_options.extend(["road_detail", "user_management", "security_centre"])
 
-        st.divider()
+    page_options.extend(["devices", "advisories", "sensor_simulator", "weather"])
 
-        # Navigation menu based on role
-        pages = _get_navigation_pages(user, authz_service)
+    # Render sidebar radio selection
+    selected_page = st.sidebar.radio("Navigation", page_options)
 
-        # Use radio for page selection
-        page_labels = {page: label for page, label, _ in pages}
-        page_keys = list(page_labels.keys())
-
-        selected = st.radio(
-            "Navigation",
-            options=page_keys,
-            format_func=lambda x: page_labels[x],
-            label_visibility="collapsed",
-        )
-
-        return selected
-
-
-def _get_navigation_pages(
-    user: User, authz_service: AuthorizationService
-) -> list[tuple[PageName, str, bool]]:
-    """
-    Get navigation pages based on user role and permissions.
-
-    Returns:
-        List of (page_key, label, visible) tuples.
-    """
-    pages = []
-
-    # Overview - Admin and Operator only
-    if user.role in (UserRole.ADMIN, UserRole.OPERATOR):
-        pages.append(("overview", "📊 Overview", True))
-
-    # Road Details - Admin (all), Operator (assigned), Auditor (no)
-    if (
-        user.role == UserRole.ADMIN
-        or user.role == UserRole.OPERATOR
-        and user.assigned_roads
-    ):
-        pages.append(("road_detail", "🛣️ Road Details", True))
-
-    # Devices - Admin only
-    if user.role == UserRole.ADMIN:
-        pages.append(("devices", "📷 Devices", True))
-
-    # Advisories - Admin (all), Operator (assigned)
-    if (
-        user.role == UserRole.ADMIN
-        or user.role == UserRole.OPERATOR
-        and user.assigned_roads
-    ):
-        pages.append(("advisories", "📋 Advisories", True))
-
-    # Security Centre - Admin (full), Auditor (read-only)
-    if user.role == UserRole.ADMIN or user.role == UserRole.AUDITOR:
-        pages.append(("security_centre", "🔒 Security Centre", True))
-
-    # User Management - Admin only
-    if user.role == UserRole.ADMIN:
-        pages.append(("user_management", "👥 User Management", True))
-
-    # Sensor Simulator - Admin and Operator (assigned roads)
-    if (
-        user.role == UserRole.ADMIN
-        or user.role == UserRole.OPERATOR
-        and user.assigned_roads
-    ):
-        pages.append(("sensor_simulator", "🎮 Sensor Simulator", True))
-
-    # Weather - All roles
-    pages.append(("weather", "🌤️ Weather", True))
-
-    return pages
+    return selected_page
