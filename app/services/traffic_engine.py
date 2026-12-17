@@ -263,17 +263,19 @@ class TrafficEngine:
         )
 
         # Determine if we have meaningful data (readings that contribute to metrics)
-        # Traffic lights don't contribute speed or vehicle counts
-        contributing_readings = [
-            r
+        # A reading has meaningful data if it is a speed sensor or camera reading
+        # with actual data, or if it has vehicle_count > 0 or average_speed is not None
+        has_meaningful_data = any(
+            r.is_speed_reading() or r.is_camera_reading()
+        ) or any(
+            r.get_vehicle_count() is not None and r.get_vehicle_count() > 0
+            or r.get_average_speed() is not None
             for r in valid_readings.values()
-            if r.is_speed_reading() or r.is_camera_reading()
-        ]
-        has_meaningful_data = len(contributing_readings) > 0
+        )
 
         # Data freshness: age of most recent reading (only if meaningful data exists)
         if has_meaningful_data:
-            most_recent = max(r.timestamp for r in contributing_readings)
+            most_recent = max(r.timestamp for r in valid_readings.values())
             data_freshness = (now - most_recent).total_seconds()
         else:
             data_freshness = float("inf")
