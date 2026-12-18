@@ -38,6 +38,8 @@ from app.repositories.sqlite_repository import SQLiteRepository
 from app.services.audit_service import get_audit_service
 from app.services.authentication import get_authentication_service
 from app.services.authorization import get_authorization_service
+from app.services.traffic_engine import reset_traffic_engine
+from app.services.advisory_service import reset_advisory_service
 
 
 def create_repository() -> SQLiteRepository:
@@ -50,6 +52,9 @@ def create_repository() -> SQLiteRepository:
 
 def init_services(repo: SQLiteRepository) -> None:
     """Initialize global services with the repository."""
+    # Reset global singletons to ensure they use the current repository
+    reset_traffic_engine()
+    reset_advisory_service()
     get_authentication_service(repo)
     get_authorization_service(repo)
     get_audit_service(repo)

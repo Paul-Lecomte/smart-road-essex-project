@@ -213,6 +213,12 @@ class AdvisoryService:
 _advisory_service: AdvisoryService | None = None
 
 
+def reset_advisory_service() -> None:
+    """Reset the global advisory service instance. Useful for testing or reinitialization."""
+    global _advisory_service
+    _advisory_service = None
+
+
 def get_advisory_service(
     repository: SmartRoadRepository = None,
     traffic_engine: TrafficEngine = None,

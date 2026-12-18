@@ -227,8 +227,12 @@ class TrafficEngine:
             if reading is None:
                 continue
 
-            # Check freshness
-            age = (now - reading.timestamp).total_seconds()
+            # Check freshness - handle both naive and aware datetimes
+            reading_ts = reading.timestamp
+            if reading_ts.tzinfo is None:
+                # Assume UTC for naive datetimes
+                reading_ts = reading_ts.replace(tzinfo=UTC)
+            age = (now - reading_ts).total_seconds()
             if age > freshness_window:
                 continue
 
@@ -267,6 +271,7 @@ class TrafficEngine:
         # with actual data, or if it has vehicle_count > 0 or average_speed is not None
         has_meaningful_data = any(
             r.is_speed_reading() or r.is_camera_reading()
+            for r in valid_readings.values()
         ) or any(
             r.get_vehicle_count() is not None and r.get_vehicle_count() > 0
             or r.get_average_speed() is not None
@@ -276,6 +281,9 @@ class TrafficEngine:
         # Data freshness: age of most recent reading (only if meaningful data exists)
         if has_meaningful_data:
             most_recent = max(r.timestamp for r in valid_readings.values())
+            # Handle naive datetimes
+            if most_recent.tzinfo is None:
+                most_recent = most_recent.replace(tzinfo=UTC)
             data_freshness = (now - most_recent).total_seconds()
         else:
             data_freshness = float("inf")
@@ -292,6 +300,12 @@ class TrafficEngine:
 
 # Global traffic engine instance
 _traffic_engine: TrafficEngine | None = None
+
+
+def reset_traffic_engine() -> None:
+    """Reset the global traffic engine instance. Useful for testing or reinitialization."""
+    global _traffic_engine
+    _traffic_engine = None
 
 
 def get_traffic_engine(

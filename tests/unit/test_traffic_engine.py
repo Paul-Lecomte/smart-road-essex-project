@@ -5,7 +5,7 @@ Tests the Strategy Pattern implementation and ThresholdStrategy
 for evaluating road traffic conditions.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, UTC
 
 from app.models.device import Device, DeviceStatus, DeviceType
 from app.models.reading import Reading, ReadingType
@@ -15,6 +15,7 @@ from app.services.traffic_engine import (
     ThresholdStrategy,
     TrafficEngine,
     TrafficStrategy,
+    reset_traffic_engine,
 )
 
 
@@ -144,6 +145,7 @@ class TestTrafficEngine:
 
     def setup_method(self):
         """Set up test repository with in-memory database."""
+        reset_traffic_engine()  # Ensure clean global state
         self.repo = SQLiteRepository("sqlite:///:memory:")
         self.repo.initialize()
 
@@ -182,6 +184,7 @@ class TestTrafficEngine:
     def teardown_method(self):
         """Clean up after tests."""
         self.repo.close()
+        reset_traffic_engine()  # Clean up global state
 
     def test_no_readings_returns_no_data(self):
         """Test road with no readings returns NO_DATA."""
@@ -190,7 +193,7 @@ class TestTrafficEngine:
 
     def test_camera_only_vehicle_count(self):
         """Test evaluation with only camera readings."""
-        now = datetime.now()
+        now = datetime.now(UTC)
         camera_reading = Reading(
             reading_id="r_001",
             device_id="CAM_001",
@@ -210,7 +213,7 @@ class TestTrafficEngine:
 
     def test_speed_sensor_only_average_speed(self):
         """Test evaluation with only speed sensor readings."""
-        now = datetime.now()
+        now = datetime.now(UTC)
         speed_reading = Reading(
             reading_id="r_002",
             device_id="SPEED_001",
@@ -231,7 +234,7 @@ class TestTrafficEngine:
 
     def test_multiple_devices_aggregation(self):
         """Test aggregation from multiple device types."""
-        now = datetime.now()
+        now = datetime.now(UTC)
 
         # Camera: 40 vehicles
         cam_reading = Reading(
@@ -271,7 +274,7 @@ class TestTrafficEngine:
 
     def test_latest_reading_per_device(self):
         """Test that only latest reading per device is used."""
-        now = datetime.now()
+        now = datetime.now(UTC)
 
         # First reading from camera: 10 vehicles
         cam_reading1 = Reading(
@@ -308,7 +311,7 @@ class TestTrafficEngine:
 
     def test_expired_readings_excluded(self):
         """Test that readings older than freshness window are excluded."""
-        now = datetime.now()
+        now = datetime.now(UTC)
         freshness_window = 300  # 5 minutes (default)
 
         # Old reading (expired)
@@ -332,7 +335,7 @@ class TestTrafficEngine:
 
     def test_revoked_device_excluded(self):
         """Test that readings from revoked devices are excluded."""
-        now = datetime.now()
+        now = datetime.now(UTC)
 
         reading = Reading(
             reading_id="r_001",
@@ -356,7 +359,7 @@ class TestTrafficEngine:
 
     def test_inactive_device_excluded(self):
         """Test that readings from inactive devices are excluded."""
-        now = datetime.now()
+        now = datetime.now(UTC)
 
         reading = Reading(
             reading_id="r_001",
@@ -381,7 +384,7 @@ class TestTrafficEngine:
 
     def test_traffic_light_no_contribution(self):
         """Test that traffic light readings don't contribute to counts/speed."""
-        now = datetime.now()
+        now = datetime.now(UTC)
 
         # Traffic light only (no vehicle count, no speed)
         light_reading = Reading(
@@ -405,7 +408,7 @@ class TestTrafficEngine:
     def test_multiple_roads_evaluation(self):
         """Test evaluating all roads."""
         # ROAD_B already exists from seed data - just add a device and reading for ROAD_A
-        now = datetime.now()
+        now = datetime.now(UTC)
         cam_reading = Reading(
             reading_id="r_001",
             device_id="CAM_001",
@@ -429,7 +432,7 @@ class TestTrafficEngine:
 
     def test_get_road_data_returns_correct_aggregates(self):
         """Test that get_road_data returns correct aggregated metrics."""
-        now = datetime.now()
+        now = datetime.now(UTC)
 
         cam_reading = Reading(
             reading_id="r_001",
