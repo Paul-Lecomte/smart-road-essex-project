@@ -44,7 +44,7 @@ def render_advisories_page(
         st.warning("You don't have access to any roads.")
         return
 
-    st.title("📋 Traffic Advisories")
+    st.title("Traffic Advisories")
 
     advisory_service = get_advisory_service(repo)
     traffic_engine = get_traffic_engine(repo)
@@ -113,7 +113,7 @@ def render_advisories_page(
             # Check if expired
             is_expired = adv.is_expired()
             status_display = f"{adv.status.value}" + (
-                " ⚠️ EXPIRED" if is_expired else ""
+                " [EXPIRED]" if is_expired else ""
             )
 
             advisory_data.append(
@@ -156,12 +156,12 @@ def _render_road_advisory(road, advisory_service, traffic_engine) -> None:
 
         col1, col2, col3 = st.columns(3)
         with col1:
-            status_color = (
-                "🔴"
+            status_label = (
+                "Congestion Review"
                 if advisory.status.value == "CONGESTION_REVIEW"
-                else "🟢" if advisory.status.value == "NORMAL" else "🟡"
+                else "Normal" if advisory.status.value == "NORMAL" else "Warning"
             )
-            st.metric("Status", f"{status_color} {advisory.status.value}")
+            st.metric("Status", status_label)
         with col2:
             if advisory.average_speed:
                 st.metric("Avg Speed", f"{advisory.average_speed:.1f} km/h")
@@ -170,7 +170,7 @@ def _render_road_advisory(road, advisory_service, traffic_engine) -> None:
                 st.metric("Vehicles", advisory.vehicle_count)
 
         if is_expired:
-            st.warning("⚠️ This advisory has expired")
+            st.warning("[EXPIRED] This advisory has expired")
 
         st.write(f"**Message:** {advisory.message}")
         st.caption(f"Created: {advisory.created_at} | Expires: {advisory.expires_at}")

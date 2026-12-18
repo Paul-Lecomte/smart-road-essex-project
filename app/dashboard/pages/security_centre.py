@@ -45,7 +45,7 @@ def render_security_centre_page(
 
     is_admin = current_user.role.value == "admin"
 
-    st.title("🔒 Security Centre")
+    st.title("Security Centre")
 
     get_audit_service(repo)
 
@@ -118,17 +118,17 @@ def _render_audit_events(repo: SmartRoadRepository, current_user: User) -> None:
     if events:
         event_data = []
         for event in events:
-            severity_icon = {
-                "INFO": "ℹ️",
-                "WARNING": "⚠️",
-                "CRITICAL": "🚨",
+            severity_label = {
+                "INFO": "[INFO]",
+                "WARNING": "[WARNING]",
+                "CRITICAL": "[CRITICAL]",
             }.get(event.severity.value, "")
 
             event_data.append(
                 {
                     "Time": event.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
                     "Type": event.event_type.value,
-                    "Severity": f"{severity_icon} {event.severity.value}",
+                    "Severity": f"{severity_label} {event.severity.value}",
                     "Actor": f"{event.actor_id} ({event.actor_type})",
                     "Description": event.description,
                     "Road": event.road_id or "N/A",
@@ -181,9 +181,9 @@ def _render_login_activity(repo: SmartRoadRepository, current_user: User) -> Non
         login_data = []
         for event in sorted(login_events, key=lambda x: x.timestamp, reverse=True)[:50]:
             status = (
-                "✅ Success"
+                "[Success]"
                 if event.event_type == AuditEventType.LOGIN_SUCCESS
-                else "❌ Failed"
+                else "[Failed]"
             )
             login_data.append(
                 {

@@ -64,7 +64,7 @@ def main() -> None:
     """Main entry point for the Streamlit dashboard."""
     st.set_page_config(
         page_title="SmartRoad - Traffic Advisory Dashboard",
-        page_icon="🚦",
+        page_icon="",
         layout="wide",
         initial_sidebar_state="collapsed",
     )

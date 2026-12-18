@@ -43,7 +43,7 @@ def render_weather_page(
         authz_service: Authorization service.
         current_user: Currently authenticated user.
     """
-    st.title("🌤️ Weather Information")
+    st.title("Weather Information")
 
     # Get accessible roads
     all_roads = repo.list_roads()

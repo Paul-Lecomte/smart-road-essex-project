@@ -37,7 +37,7 @@ def render_overview_page(
         authz_service: Authorization service.
         current_user: Currently authenticated user.
     """
-    st.title("📊 Road Overview")
+    st.title("Road Overview")
 
     # Get accessible roads
     all_roads = repo.list_roads()
@@ -120,14 +120,14 @@ def _render_summary_metrics(road_statuses: dict) -> None:
     with col1:
         st.metric("Monitored Roads", total)
     with col2:
-        st.metric("🚨 Congestion Review", congestion, delta_color="inverse")
+        st.metric("Congestion Review", congestion, delta_color="inverse")
     with col3:
-        st.metric("✅ Normal", normal)
+        st.metric("Normal", normal)
     with col4:
-        st.metric("📭 No Data", no_data)
+        st.metric("No Data", no_data)
     with col5:
         if error > 0:
-            st.metric("❌ Errors", error, delta_color="inverse")
+            st.metric("Errors", error, delta_color="inverse")
 
 
 def _render_road_cards(roads: list, road_statuses: dict, advisory_service) -> None:
@@ -151,19 +151,19 @@ def _render_road_card(road, status: dict, advisory_service) -> None:
     avg_speed = status.get("average_speed")
     vehicle_count = status.get("vehicle_count")
 
-    # Status color and icon
+    # Status color and label
     status_config = {
-        "NORMAL": ("🟢", "Normal", "green"),
-        "CONGESTION_REVIEW": ("🔴", "Congestion Review", "red"),
-        "NO_DATA": ("🟡", "No Data", "orange"),
-        "ERROR": ("⚫", "Error", "gray"),
+        "NORMAL": ("Normal", "green"),
+        "CONGESTION_REVIEW": ("Congestion Review", "red"),
+        "NO_DATA": ("No Data", "orange"),
+        "ERROR": ("Error", "gray"),
     }
 
-    icon, label, _color = status_config.get(road_status, ("⚪", "Unknown", "gray"))
+    label, _color = status_config.get(road_status, ("Unknown", "gray"))
 
     with st.container(border=True):
         st.markdown(f"### {road.name} ({road.road_id})")
-        st.markdown(f"**Status:** {icon} **{label}**")
+        st.markdown(f"**Status:** **{label}**")
 
         if avg_speed is not None:
             st.metric("Average Speed", f"{avg_speed:.1f} km/h")
@@ -216,7 +216,11 @@ def _render_recent_advisories(roads: list, advisory_service) -> None:
 
     advisories = []
     for road in roads:
-        road_advisories = [advisory_service.get_latest_advisory(road.road_id)] if advisory_service.get_latest_advisory(road.road_id) else []
+        road_advisories = (
+            [advisory_service.get_latest_advisory(road.road_id)]
+            if advisory_service.get_latest_advisory(road.road_id)
+            else []
+        )
         for adv in road_advisories:
             advisories.append(
                 {

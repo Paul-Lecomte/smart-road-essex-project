@@ -31,7 +31,7 @@ def render_login_page(auth_service: AuthenticationService) -> None:
     _col1, col2, _col3 = st.columns([1, 2, 1])
 
     with col2:
-        st.title("🚦 SmartRoad")
+        st.title("SmartRoad")
         st.subheader("Traffic Advisory Dashboard")
         st.divider()
 

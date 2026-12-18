@@ -41,7 +41,7 @@ def render_devices_page(
         st.error("You don't have permission to manage devices.")
         return
 
-    st.title("📷 Device Management")
+    st.title("Device Management")
 
     device_service = get_device_service(repo)
 

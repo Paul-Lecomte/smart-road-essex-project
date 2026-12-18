@@ -51,7 +51,7 @@ def render_road_detail_page(
     selected_road_label = st.selectbox("Select Road", options=list(road_options.keys()))
     road = road_options[selected_road_label]
 
-    st.title(f"🛣️ {road.name}")
+    st.title(f"{road.name}")
     st.caption(f"Road ID: {road.road_id}")
 
     # Get traffic engine and advisory service
@@ -116,17 +116,17 @@ def _render_current_status(road, status: dict, advisory) -> None:
 
     # Status indicator
     status_config = {
-        "NORMAL": ("🟢", "Normal", "green"),
-        "CONGESTION_REVIEW": ("🔴", "Congestion Review", "red"),
-        "NO_DATA": ("🟡", "No Data", "orange"),
-        "ERROR": ("⚫", "Error", "gray"),
+        "NORMAL": ("Normal", "green"),
+        "CONGESTION_REVIEW": ("Congestion Review", "red"),
+        "NO_DATA": ("No Data", "orange"),
+        "ERROR": ("Error", "gray"),
     }
 
-    icon, label, _color = status_config.get(road_status, ("⚪", "Unknown", "gray"))
+    label, _color = status_config.get(road_status, ("Unknown", "gray"))
 
     col1, col2, col3 = st.columns(3)
     with col1:
-        st.metric("Status", f"{icon} {label}")
+        st.metric("Status", label)
     with col2:
         if avg_speed is not None:
             st.metric("Average Speed", f"{avg_speed:.1f} km/h")
@@ -142,7 +142,7 @@ def _render_current_status(road, status: dict, advisory) -> None:
 
     # Advisory details
     if advisory:
-        with st.expander("📋 Current Advisory", expanded=True):
+        with st.expander("Current Advisory", expanded=True):
             st.write(f"**Advisory ID:** {advisory.advisory_id}")
             st.write(f"**Status:** {advisory.status.value}")
             st.write(f"**Message:** {advisory.message}")
@@ -185,13 +185,13 @@ def _render_sensor_status(road, road_data) -> None:
                 if latest_reading:
                     age = (datetime.now(UTC) - latest_reading.timestamp).total_seconds()
                     if age < 300:  # 5 minutes
-                        st.success("🟢 Active")
+                        st.success("[Active]")
                     elif age < 3600:  # 1 hour
-                        st.warning("🟡 Stale")
+                        st.warning("[Stale]")
                     else:
-                        st.error("🔴 Inactive")
+                        st.error("[Inactive]")
                 else:
-                    st.error("🔴 No Data")
+                    st.error("[No Data]")
 
             if latest_reading:
                 reading = latest_reading

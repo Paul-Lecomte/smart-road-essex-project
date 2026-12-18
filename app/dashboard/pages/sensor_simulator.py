@@ -61,7 +61,7 @@ def render_sensor_simulator_page(
         st.warning("No active devices available for your assigned roads.")
         return
 
-    st.title("🎮 Sensor Simulator")
+    st.title("Sensor Simulator")
     st.caption("Submit synthetic sensor readings through the secure pipeline")
 
     # Device selector
@@ -309,7 +309,7 @@ def _submit_traffic_light_reading(
 def _display_pipeline_result(result) -> None:
     """Display security pipeline processing result."""
     if result.success:
-        st.success("✅ Reading accepted and processed!")
+        st.success("[Success] Reading accepted and processed!")
         if result.reading:
             st.write(f"**Reading ID:** {result.reading.reading_id}")
             st.write(f"**Type:** {result.reading.reading_type.value}")
@@ -322,7 +322,7 @@ def _display_pipeline_result(result) -> None:
                 st.write(f"**Severity:** {result.audit_event.severity.value}")
                 st.write(f"**Description:** {result.audit_event.description}")
     else:
-        st.error("❌ Reading rejected!")
+        st.error("[Rejected] Reading rejected!")
         st.write(f"**Error:** {result.error_code}")
         st.write(f"**Message:** {result.error_message}")
 

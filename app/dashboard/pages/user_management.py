@@ -40,7 +40,7 @@ def render_user_management_page(
         st.error("You don't have permission to manage users.")
         return
 
-    st.title("👥 User Management")
+    st.title("User Management")
 
     auth_service = get_authentication_service(repo)
 
