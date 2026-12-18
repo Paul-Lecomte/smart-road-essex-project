@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.dashboard.components.sidebar import get_sidebar_pages, get_sidebar_sections, get_page_icon
+from app.dashboard.components.sidebar import get_sidebar_pages, get_sidebar_sections, get_page_icon, get_sidebar_css
 from app.models.user import User, UserRole, UserStatus
 
 
@@ -181,7 +181,7 @@ class TestSidebarSections:
 
 
 class TestPageIcons:
-    """Tests for page icons."""
+    """Tests for page icons (professional text-based)."""
 
     def test_all_pages_have_icons(self):
         """Test that all known pages have associated icons."""
@@ -197,15 +197,15 @@ class TestPageIcons:
             assert len(icon) > 0, f"Icon for '{page}' should not be empty"
 
     def test_known_icons(self):
-        """Test specific known icons."""
-        assert get_page_icon("overview") == "🏠"
-        assert get_page_icon("devices") == "📷"
-        assert get_page_icon("advisories") == "⚠️"
-        assert get_page_icon("weather") == "🌤️"
-        assert get_page_icon("sensor_simulator") == "🎮"
-        assert get_page_icon("road_detail") == "🛣️"
-        assert get_page_icon("user_management") == "👥"
-        assert get_page_icon("security_centre") == "🔒"
+        """Test specific known icons (text-based, no emojis)."""
+        assert get_page_icon("overview") == "OVERVIEW"
+        assert get_page_icon("devices") == "DEVICES"
+        assert get_page_icon("advisories") == "ADVISORIES"
+        assert get_page_icon("weather") == "WEATHER"
+        assert get_page_icon("sensor_simulator") == "SIMULATOR"
+        assert get_page_icon("road_detail") == "ROADS"
+        assert get_page_icon("user_management") == "USERS"
+        assert get_page_icon("security_centre") == "SECURITY"
 
 
 class TestSidebarVisibility:
@@ -244,6 +244,52 @@ class TestSidebarVisibility:
         # Check that CSS to hide stSidebarNav is present
         assert "stSidebarNav" in content, "Should hide auto-generated sidebar nav"
         assert "display: none" in content, "Should set display: none on sidebar nav"
+
+
+class TestSidebarStyling:
+    """Tests for modern sidebar styling."""
+
+    def test_sidebar_css_contains_modern_styles(self):
+        """Test that sidebar CSS includes modern styling rules."""
+        css = get_sidebar_css()
+
+        # Should have CSS for user profile
+        assert ".sidebar-user-profile" in css
+        assert ".sidebar-user-avatar" in css
+        assert ".sidebar-user-name" in css
+        assert ".sidebar-user-role" in css
+
+        # Should have CSS for navigation sections
+        assert ".sidebar-section" in css
+        assert ".sidebar-section-header" in css
+
+        # Should have CSS for nav items
+        assert ".sidebar-nav-item" in css
+        assert ".sidebar-nav-item:hover" in css
+        assert ".sidebar-nav-item.active" in css
+        assert ".sidebar-nav-icon" in css
+        assert ".sidebar-nav-label" in css
+
+        # Should have CSS for divider
+        assert ".sidebar-divider" in css
+
+        # Should use CSS custom properties for theming
+        assert "--sidebar-bg" in css or "background" in css
+
+    def test_sidebar_css_has_responsive_design(self):
+        """Test that sidebar CSS includes responsive adjustments."""
+        css = get_sidebar_css()
+
+        # Should have media queries or responsive units
+        assert "@media" in css or "rem" in css or "clamp" in css
+
+    def test_sidebar_css_matches_app_theme(self):
+        """Test that sidebar CSS uses colors consistent with app theme."""
+        css = get_sidebar_css()
+
+        # Should use Streamlit-compatible colors
+        # Primary colors used in the app (greens, blues, grays)
+        assert "#28a745" in css or "#1f77b4" in css or "var(--primary" in css or "rgb(" in css
 
 
 if __name__ == "__main__":
